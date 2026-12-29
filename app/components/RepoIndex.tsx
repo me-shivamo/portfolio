@@ -1,10 +1,12 @@
-import type { Repo } from "../lib/github";
+import { SINCE, type Repo } from "../lib/github";
 import FlyButton from "./FlyButton";
 import styles from "./RepoIndex.module.css";
 
-const TRACK_LENGTH = 56; // characters
+const TRACK_LENGTH = 60; // characters
+const LABEL_LENGTH = 4;
 
-const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 
 function lifespan({ created, pushed }: Repo) {
   const from = monthFormat.format(Date.parse(created));
@@ -18,21 +20,29 @@ export default function RepoIndex({ repos }: { repos: Repo[] }) {
   const own = repos.filter(repo => !repo.fork);
   const forks = repos.filter(repo => repo.fork);
 
-  // One time axis for all rows, in whole years.
-  const years = own.flatMap(repo => [repo.created, repo.pushed]).map(day => Number(day.slice(0, 4)));
-  const firstYear = Math.min(...years);
-  const lastYear = Math.max(...years);
-  const axis = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
+  // One time axis for all rows, from the first month to the current one.
+  const [firstYear, firstMonth] = SINCE.split("-").map(Number);
+  const newest = own.map(repo => repo.pushed).reduce((a, b) => (a > b ? a : b), SINCE);
+  const months = (Number(newest.slice(0, 4)) - firstYear) * 12 + Number(newest.slice(5, 7)) - firstMonth + 1;
+  const monthStart = (i: number) => Date.UTC(firstYear, firstMonth - 1 + i);
+  // Skip months where there is no room to name them all.
+  const step = Math.ceil((months * LABEL_LENGTH) / TRACK_LENGTH);
+  const axis = Array.from({ length: Math.ceil(months / step) }, (_, i) => i * step);
   const position = (day: string) => {
-    const from = Date.UTC(firstYear, 0), to = Date.UTC(lastYear + 1, 0);
-    return Math.floor(((Date.parse(day) - from) / (to - from)) * TRACK_LENGTH);
+    const from = monthStart(0), to = monthStart(months);
+    const at = Math.floor(((Date.parse(day) - from) / (to - from)) * TRACK_LENGTH);
+    return Math.min(TRACK_LENGTH - 1, Math.max(0, at));
   };
 
   return (
     <section id="repositories" className={styles.section}>
       <h2>Repositories</h2>
       <div className={styles.axis} aria-hidden="true">
-        <div>{axis.map(year => <span key={year}>{year}</span>)}</div>
+        <div>
+          {axis.map(i => (
+            <span key={i} style={{ left: `${(i / months) * 100}%` }}>{shortMonth.format(monthStart(i))}</span>
+          ))}
+        </div>
       </div>
       <ul className={styles.list}>
         {own.map(repo => {

@@ -13,7 +13,6 @@ const PRIVATE_REPOS: { repo: string; description?: string }[] = [
   { repo: `${GITHUB_USER}/finance` },
   { repo: `${GITHUB_USER}/StudyTracker` },
   { repo: `${GITHUB_USER}/RAW-Tokenization` },
-  { repo: `${GITHUB_USER}/ment-launchpad-social` },
   // Team projects that other accounts own.
   { repo: "s-intelligence-ai/Silver-Intelligence", description: "The main web app" },
   { repo: "Shashank3366999/ekatmya-yatra" },

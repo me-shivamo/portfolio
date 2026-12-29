@@ -33,17 +33,6 @@
   "pushed": "2026-10-22"
  },
  {
-  "name": "ment-launchpad-social",
-  "url": null,
-  "description": null,
-  "language": "TypeScript",
-  "stars": 0,
-  "fork": false,
-  "team": false,
-  "created": "2025-07-21",
-  "pushed": "2025-07-21"
- },
- {
   "name": "Silver-Intelligence",
   "url": null,
   "description": "The main web app",

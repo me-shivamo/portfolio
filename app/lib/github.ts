@@ -6,6 +6,9 @@
 export const GITHUB_USER = "me-shivamo";
 export const GITHUB_PROFILE = `https://github.com/${GITHUB_USER}`;
 
+/** Where the story starts. Nothing from before this day is loaded or shown. */
+export const SINCE = "2025-10-01";
+
 export const DAY_MS = 86_400_000;
 const REVALIDATE_SECONDS = 6 * 60 * 60;
 
@@ -24,7 +27,7 @@ export interface Repo {
 }
 
 export interface GitHubData {
-  /** The Sunday that `counts` starts on. */
+  /** The Sunday that `counts` starts on: the one before SINCE, or SINCE itself. */
   start: string;
   /** Contributions per day, up to today. */
   counts: number[];
@@ -75,11 +78,8 @@ function parseCalendar(html: string) {
 }
 
 async function fetchCalendar(): Promise<Pick<GitHubData, "start" | "counts">> {
-  const user: { created_at: string } = await (
-    await get(`https://api.github.com/users/${GITHUB_USER}`)
-  ).json();
   const today = isoDay(Date.now());
-  const firstYear = Number(user.created_at.slice(0, 4));
+  const firstYear = Number(SINCE.slice(0, 4));
   const years = Array.from(
     { length: Number(today.slice(0, 4)) - firstYear + 1 },
     (_, i) => firstYear + i,
@@ -92,11 +92,11 @@ async function fetchCalendar(): Promise<Pick<GitHubData, "start" | "counts">> {
   );
   const days = new Map(calendars.flatMap(calendar => [...calendar]));
 
-  const joined = Date.parse(user.created_at.slice(0, 10));
-  const start = joined - new Date(joined).getUTCDay() * DAY_MS;
+  const first = Date.parse(SINCE);
+  const start = first - new Date(first).getUTCDay() * DAY_MS;
   const counts: number[] = [];
   for (let day = start; day <= Date.parse(today); day += DAY_MS) {
-    counts.push(days.get(isoDay(day)) ?? 0);
+    counts.push(day < first ? 0 : days.get(isoDay(day)) ?? 0);
   }
   return { start: isoDay(start), counts };
 }
@@ -106,6 +106,7 @@ async function fetchRepos(): Promise<Repo[]> {
   const repos: ApiRepo[] = await (await get(url)).json();
   return repos
     .filter(repo => repo.size > 0 || repo.language) // the rest are empty placeholders
+    .filter(repo => repo.created_at >= SINCE)
     .map(toRepo);
 }
 
