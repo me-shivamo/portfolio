@@ -266,6 +266,7 @@ Carbon approved merging to main.
     short: "RWA Tokens",
     line: "Shares of real things, bought and sold like tokens.",
     what: "A building or an artwork is registered as one NFT and split into shares. People buy and sell those shares on a marketplace, which holds what is for sale in escrow and pays the issuer a royalty on every trade. It runs on the Hedera test network.",
+    why: "Take a piece of land. Once it exists as a digital asset on a blockchain, its ownership can be split and shared out. Then anyone can own a fraction of that land, without having to buy all of it.",
     tech: ["Solidity", "Foundry", "OpenZeppelin", "Hedera", "React", "TypeScript", "ethers", "IPFS"],
     repos: [{ name: "RAW-Tokenization" }],
     team: true,

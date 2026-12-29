@@ -94,3 +94,8 @@ Pictures turn into text characters when they leave, and we were drawing those ch
 *29 December 2026 · Milestone*
 
 Fitting a whole story on one screen only works if it fits on every screen, so we wrote a check that opens each project at twelve sizes and looks for clipped text, covered pictures and wrapped buttons. It caught notes pushing pictures over buttons and text running out of room on small phones. Large screens show everything at once, laptops switch between the parts of the text, and small phones show the picture or the text. Phones held sideways are the one case where the text still scrolls a little.
+
+### The last project got its reason
+*29 December 2026 · Decision*
+
+When we wrote the project stories, the tokenization project was the only one without an idea behind it, because its notes never gave one and we did not want to invent it. Now it has one, from the person who built it: put a piece of land on a blockchain and its ownership can be split, so anyone can own a fraction of it. All twelve projects now say why they exist.
