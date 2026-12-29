@@ -328,7 +328,7 @@ export default function Landscape({ data }: { data: GitHubData }) {
             ) : (
               <div key={repo.name}>
                 {repo.name}
-                <span>Private repository{repo.description && `: ${repo.description}`}</span>
+                <span>Private {repo.team ? "team project" : "repository"}{repo.description && `: ${repo.description}`}</span>
               </div>
             ),
           )}

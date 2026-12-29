@@ -6,6 +6,7 @@
   "language": "TypeScript",
   "stars": 0,
   "fork": false,
+  "team": false,
   "created": "2026-10-17",
   "pushed": "2026-10-17"
  },
@@ -16,6 +17,7 @@
   "language": "Dart",
   "stars": 0,
   "fork": false,
+  "team": false,
   "created": "2026-06-13",
   "pushed": "2026-06-14"
  },
@@ -26,18 +28,9 @@
   "language": "Solidity",
   "stars": 3,
   "fork": false,
+  "team": false,
   "created": "2025-12-15",
   "pushed": "2026-10-22"
- },
- {
-  "name": "funGame",
-  "url": null,
-  "description": "Checking the work of Randomization",
-  "language": "JavaScript",
-  "stars": 0,
-  "fork": false,
-  "created": "2025-12-03",
-  "pushed": "2025-12-26"
  },
  {
   "name": "ment-launchpad-social",
@@ -46,7 +39,30 @@
   "language": "TypeScript",
   "stars": 0,
   "fork": false,
+  "team": false,
   "created": "2025-07-21",
   "pushed": "2025-07-21"
+ },
+ {
+  "name": "Silver-Intelligence",
+  "url": null,
+  "description": "The main web app",
+  "language": "TypeScript",
+  "stars": 0,
+  "fork": false,
+  "team": true,
+  "created": "2026-06-24",
+  "pushed": "2026-11-17"
+ },
+ {
+  "name": "ekatmya-yatra",
+  "url": null,
+  "description": "Ekatma Yatra 2027: survey, organising-team and journey app for the pan-India Yatra from Kalady to Kedarnath",
+  "language": "TypeScript",
+  "stars": 1,
+  "fork": false,
+  "team": true,
+  "created": "2026-09-11",
+  "pushed": "2026-12-29"
  }
 ]

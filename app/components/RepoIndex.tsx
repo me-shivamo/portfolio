@@ -58,6 +58,7 @@ export default function RepoIndex({ repos }: { repos: Repo[] }) {
                   <span>{lifespan(repo)}</span>
                   {repo.language && <span>{repo.language}</span>}
                   {!repo.url && <span>Private</span>}
+                  {repo.team && <span>Team project</span>}
                   {repo.stars > 0 && <span>{repo.stars} {repo.stars === 1 ? "star" : "stars"}</span>}
                   <FlyButton repo={repo.name} />
                 </p>

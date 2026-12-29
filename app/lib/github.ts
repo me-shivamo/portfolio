@@ -17,6 +17,8 @@ export interface Repo {
   language: string | null;
   stars: number;
   fork: boolean;
+  /** Owned by another account, so not the work of one person. */
+  team: boolean;
   created: string; // YYYY-MM-DD
   pushed: string;
 }
@@ -32,6 +34,7 @@ export interface GitHubData {
 
 export interface ApiRepo {
   name: string;
+  owner: { login: string };
   html_url: string;
   description: string | null;
   language: string | null;
@@ -114,6 +117,7 @@ export function toRepo(repo: ApiRepo): Repo {
     language: repo.language,
     stars: repo.stargazers_count,
     fork: repo.fork,
+    team: repo.owner.login !== GITHUB_USER,
     created: repo.created_at.slice(0, 10),
     pushed: repo.pushed_at.slice(0, 10),
   };
