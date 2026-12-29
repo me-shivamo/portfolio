@@ -29,3 +29,13 @@ Most of the work behind the mountains is private, so we decided to show some pri
 *29 December 2026 · Bug*
 
 A scroll-driven page needs the window to scroll, but ours had `overflow-x: hidden` on both `html` and `body`, which quietly turns the body into its own scroll container. The first page never showed it, because it fits on one screen. We moved the rule to `html` alone and the window took over again.
+
+### Team projects joined the map
+*29 December 2026 · Feature*
+
+We added two private projects that live under other accounts, because leaving them out hid the work behind the tallest mountains. They carry a "Team project" label, so the page doesn't present shared work as one person's. The list of private repositories now takes a short description of our own as well, since notes written for teammates rarely make sense to a visitor.
+
+### The dev server kept serving old styles
+*29 December 2026 · Bug*
+
+The new page would not scroll in development although the production build was fine. We blamed the long-running dev server first, but a restart changed nothing: Turbopack's cache on disk still held an old copy of the global stylesheet. Clearing `.next/dev/cache` fixed it. It is worth remembering when a style change seems to have no effect.
