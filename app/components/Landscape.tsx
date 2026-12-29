@@ -20,6 +20,7 @@ const FLIGHT_MS = 750;
 
 // Characters grow, so that there are fewer to trace, while frames are slow.
 const SLOW_FRAME = 0.034; // seconds
+const HIDDEN_FRAME = 0.9; // browsers draw one a second in windows that nobody can see
 const FRAMES_TO_JUDGE = 24;
 const MAX_CELL = 7; // CSS pixels
 
@@ -291,6 +292,7 @@ export default function Landscape({ start, counts, projects, children }: Landsca
         renderer.resize(stage.clientWidth, stage.clientHeight, flat ? finest : cell));
     };
     const judgeSpeed = (seconds: number) => {
+      if (seconds > HIDDEN_FRAME) return;
       if (seconds > SLOW_FRAME) slowFrames++;
       if (++frames < FRAMES_TO_JUDGE) return;
       if (slowFrames > FRAMES_TO_JUDGE * 0.7 && cell < MAX_CELL && !flat) {
