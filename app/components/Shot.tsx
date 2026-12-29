@@ -4,54 +4,80 @@ import Image from "next/image";
 import { useEffect, useRef } from "react";
 import type { Picture } from "../data/projects";
 import { CHARS } from "../lib/ascii";
-import { useTheme } from "../lib/useTheme";
 import styles from "./Shot.module.css";
 
 const CELL = 7; // CSS pixels per character
 const LINE = 12;
-const SECONDS = 1.3;
-const LATEST_START = 0.4; // when the last column lets go, as a fraction of the time
+const RISE_SECONDS = 1.1;
+const FALL_SECONDS = 0.45;
+const LATEST_START = 0.35; // when the last column moves, as a fraction of the time
+const SLICE_MS = 5;
+const BAND = 0.55; // height of the characters in front of the picture, as a fraction of it
 
-/** The picture in characters, in its own colours, on the colour of the page. */
-function drawCover(img: HTMLImageElement, width: number, height: number, scale: number, ink: boolean) {
-  const cell = Math.round(CELL * scale);
-  const line = Math.round(LINE * scale);
-  const cols = Math.ceil((width * scale) / cell);
-  const rows = Math.ceil((height * scale) / line);
+interface Art {
+  characters: HTMLCanvasElement;
+  photo: ImageBitmap;
+  cell: number;
+  line: number;
+  theme?: string;
+}
 
-  const small = document.createElement("canvas");
-  small.width = cols;
-  small.height = rows;
-  const pixels = small.getContext("2d", { willReadFrequently: true })!;
-  pixels.imageSmoothingQuality = "high";
-  pixels.drawImage(img, 0, 0, cols, rows);
+/**
+ * The picture in characters, in its own colours. This happens while the camera
+ * flies, so it is done in slices that do not hold up a frame.
+ */
+async function prepare(img: HTMLImageElement, width: number, height: number): Promise<Art> {
+  const { theme } = document.documentElement.dataset;
+  const scale = Math.min(2, window.devicePixelRatio);
+  const cell = Math.round(CELL * scale), line = Math.round(LINE * scale);
+  const cols = Math.ceil((width * scale) / cell), rows = Math.ceil((height * scale) / line);
+  await img.decode();
+  const resized = (resizeWidth: number, resizeHeight: number) =>
+    createImageBitmap(img, { resizeWidth, resizeHeight, resizeQuality: "high" });
+  const [small, photo] = await Promise.all([resized(cols, rows), resized(cols * cell, rows * line)]);
+
+  const canvas = (w: number, h: number, options?: CanvasRenderingContext2DSettings) => {
+    const element = document.createElement("canvas");
+    element.width = w;
+    element.height = h;
+    return element.getContext("2d", options)!;
+  };
+  const pixels = canvas(cols, rows, { willReadFrequently: true });
+  pixels.drawImage(small, 0, 0);
   const { data } = pixels.getImageData(0, 0, cols, rows);
 
-  const cover = document.createElement("canvas");
-  cover.width = cols * cell;
-  cover.height = rows * line;
-  const ctx = cover.getContext("2d")!;
+  const ctx = canvas(cols * cell, rows * line);
   ctx.font = `700 ${line * 0.92}px "JetBrains Mono", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#fff";
-  for (let i = 0; i < cols * rows; i++) {
-    const light = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
-    // Dense characters are bright on a dark page, and dark on a light one.
-    const tone = Math.min(1, 0.12 + 0.88 * (ink ? 1 - light : light));
-    const char = CHARS[Math.round(tone * (CHARS.length - 1))];
-    ctx.fillText(char, ((i % cols) + 0.5) * cell, (Math.floor(i / cols) + 0.5) * line);
+  let pause = performance.now() + SLICE_MS;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const i = (row * cols + col) * 4;
+      const light = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+      // Dense characters are bright on a dark page, and dark on a light one.
+      const tone = Math.min(1, 0.12 + 0.88 * (theme === "light" ? 1 - light : light));
+      const char = CHARS[Math.round(tone * (CHARS.length - 1))];
+      ctx.fillText(char, (col + 0.5) * cell, (row + 0.5) * line);
+    }
+    if (performance.now() > pause) {
+      await new Promise(requestAnimationFrame);
+      pause = performance.now() + SLICE_MS;
+    }
   }
+  const { width: w, height: h } = ctx.canvas;
   ctx.globalCompositeOperation = "source-in";
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(small, 0, 0, cover.width, cover.height);
+  ctx.drawImage(small, 0, 0, w, h);
   ctx.globalCompositeOperation = "destination-over";
   ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
-  ctx.fillRect(0, 0, cover.width, cover.height);
-  return { cover, cell };
+  ctx.fillRect(0, 0, w, h);
+  small.close();
+  return { characters: ctx.canvas, photo, cell, line, theme };
 }
 
-/** Neighbouring columns let go at about the same time, like the portrait's. */
+/** Neighbouring columns move at about the same time, like the portrait's. */
 function randomDelays(count: number) {
   const delays = [Math.random()];
   for (let i = 1; i < count; i++) {
@@ -61,91 +87,113 @@ function randomDelays(count: number) {
   return delays.map(delay => delay * LATEST_START);
 }
 
-const className = (theme: string) => (theme === "dark" ? styles.dark : styles.light);
+interface ShotProps {
+  picture: Picture;
+  shown: boolean;
+  /** When to start showing it, in `performance.now()` time. */
+  from: number;
+}
 
-/** A picture that arrives in characters, which melt away when it is in view. */
-export default function Shot({ picture }: { picture: Picture }) {
+/**
+ * A picture that comes up in characters, which turn into the real thing from
+ * the bottom to the top. When it goes, it turns back into them and falls.
+ */
+export default function Shot({ picture, shown, from }: ShotProps) {
   const { src, width, height, alt } = picture;
-  const theme = useTheme();
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const seen = useRef(false);
+  const artRef = useRef<Art>(undefined); // while any of the picture can be seen
 
   useEffect(() => {
     const frame = frameRef.current!;
     const canvas = canvasRef.current!;
-    if (seen.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      frame.toggleAttribute("data-open", shown);
+      return;
+    }
+    if (shown && "open" in frame.dataset) return;
 
     let raf = 0;
-    let near = false;
-    let art: ReturnType<typeof drawCover> | undefined;
+    let timer = 0;
+    let cancelled = false;
 
-    const cover = () => {
-      const img = [...frame.querySelectorAll("img")].find(image => image.offsetWidth > 0);
-      if (art || seen.current || !near || !img?.complete || !img.naturalWidth) return;
-      const scale = Math.min(2, window.devicePixelRatio);
-      art = drawCover(img, frame.clientWidth, frame.clientHeight, scale, theme === "light");
-      canvas.width = art.cover.width;
-      canvas.height = art.cover.height;
-      canvas.getContext("2d")!.drawImage(art.cover, 0, 0);
-    };
-    const uncover = () => {
-      seen.current = true;
-      if (!art) return; // too late for the characters: just show the picture
-      const { cover: characters, cell } = art;
+    const animate = ({ characters, photo, cell, line }: Art) => {
+      const { width: w, height: h } = characters;
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext("2d")!;
-      const delays = randomDelays(canvas.width / cell);
+      const delays = randomDelays(w / cell);
+      const seconds = shown ? RISE_SECONDS : FALL_SECONDS;
+      const toLine = (y: number) => Math.min(h, Math.max(0, Math.round(y / line) * line));
       const begin = performance.now();
       const step = (now: number) => {
-        const time = (now - begin) / 1000 / SECONDS;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const time = (now - begin) / 1000 / seconds;
         if (time >= 1) {
+          frame.toggleAttribute("data-open", shown);
           canvas.width = canvas.height = 0;
           return;
         }
-        delays.forEach((delay, i) => {
-          const fall = Math.max(0, (time - delay) / (1 - LATEST_START)) ** 2 * canvas.height;
-          if (fall < canvas.height) {
-            ctx.drawImage(characters, i * cell, 0, cell, canvas.height, i * cell, fall, cell, canvas.height);
-          }
-        });
         raf = requestAnimationFrame(step);
+        ctx.clearRect(0, 0, w, h);
+        delays.forEach((delay, i) => {
+          const own = Math.min(1, Math.max(0, (time - delay) / (1 - LATEST_START)));
+          const x = i * cell;
+          if (!shown) {
+            const fallen = toLine(own * own * h);
+            if (fallen < h) ctx.drawImage(characters, x, 0, cell, h - fallen, x, fallen, cell, h - fallen);
+            return;
+          }
+          // Two edges move up: characters start at the first, the picture at the second.
+          const moved = (1 - (1 - own) ** 2) * (1 + BAND);
+          const tip = toLine(h * (1 - moved)), seam = toLine(h * (1 + BAND - moved));
+          if (seam > tip) ctx.drawImage(characters, x, tip, cell, seam - tip, x, tip, cell, seam - tip);
+          if (h > seam) ctx.drawImage(photo, x, seam, cell, h - seam, x, seam, cell, h - seam);
+        });
       };
-      raf = requestAnimationFrame(step);
+      step(begin);
     };
 
-    const approach = new IntersectionObserver(([entry]) => {
-      near = entry.isIntersecting;
-      cover();
-    }, { rootMargin: "100% 0px" });
-    const arrive = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      approach.disconnect();
-      arrive.disconnect();
-      uncover();
-    }, { rootMargin: "0px 0px -35% 0px" });
-    approach.observe(frame);
-    arrive.observe(frame);
-    frame.addEventListener("load", cover, true); // load events do not bubble
+    const arrive = async () => {
+      const img = [...frame.querySelectorAll("img")].find(image => image.offsetWidth > 0);
+      const [art] = await Promise.all([
+        // Without the characters, the picture is simply there.
+        img && prepare(img, frame.clientWidth, frame.clientHeight).catch(() => undefined),
+        new Promise(resolve => { timer = window.setTimeout(resolve, Math.max(0, from - performance.now())); }),
+      ]);
+      if (cancelled) {
+        art?.photo.close();
+        return;
+      }
+      artRef.current = art;
+      if (art) animate(art);
+      else frame.toggleAttribute("data-open", true);
+    };
+
+    if (shown) {
+      arrive();
+    } else {
+      frame.removeAttribute("data-open");
+      const art = artRef.current;
+      artRef.current = undefined;
+      if (art?.theme === document.documentElement.dataset.theme) animate(art!);
+      art?.photo.close();
+    }
     return () => {
+      cancelled = true;
+      clearTimeout(timer);
       cancelAnimationFrame(raf);
-      approach.disconnect();
-      arrive.disconnect();
-      frame.removeEventListener("load", cover, true);
       canvas.width = canvas.height = 0;
     };
-  }, [theme]);
+  }, [shown, from]);
 
-  const image = (path: string, extra?: string) => (
-    <Image src={path} width={width} height={height} alt={alt} className={extra} sizes="(max-width: 1000px) 100vw, 58vw" />
+  const image = (path: string) => (
+    <Image src={path} width={width} height={height} alt={alt} sizes="(max-aspect-ratio: 1/1) 100vw, 56vw" />
   );
   return (
-    <div ref={frameRef} className={styles.frame} style={{ aspectRatio: `${width} / ${height}` }}>
+    <div ref={frameRef} className={styles.frame} style={{ "--aspect": width / height } as React.CSSProperties}>
       {typeof src === "string"
         ? image(src)
-        : (["dark", "light"] as const).map(name => (
-            <span key={name} className={className(name)}>{image(src[name])}</span>
-          ))}
+        : (["dark", "light"] as const).map(name => <span key={name} className={styles[name]}>{image(src[name])}</span>)}
       <canvas ref={canvasRef} aria-hidden="true" />
     </div>
   );

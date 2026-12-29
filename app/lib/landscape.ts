@@ -3,25 +3,26 @@
 // mountains, quiet ones stay under water. Everything here is plain math, shared
 // by the renderer, the labels and the pointer.
 import { DAY_MS, SINCE } from "./github";
-import type { Milestone } from "./projects";
 
 export type Vec3 = [number, number, number];
 
-/** World units per day and per week while flying; seen from above both are 1. */
+/** World units per day and per week in the landscape; seen from above both are 1. */
 const FLIGHT_SCALE = [3.1, 2.1] as const;
 /** Height map texels per day. */
 const TEXELS = 6;
 /** Weeks shown from above, like the graph on a GitHub profile. */
 export const MAP_WEEKS = 53;
 
-// The parts of the scroll, as fractions of it.
-const OPENING_END = 0.03;
-const FLIGHT_START = 0.13; // in between, the camera backs out to the open sea
-const FLIGHT_END = 0.84;
-const MAP_START = 0.94;
+/** Something that began on a day, and gets a beacon there. */
+export interface Milestone {
+  name: string;
+  created?: string;
+}
 
 export interface Beacon {
-  milestone: Milestone;
+  /** Which of the milestones it stands for. */
+  index: number;
+  name: string;
   week: number;
   lane: number;
   height: number;
@@ -43,12 +44,7 @@ export interface World {
   counts: number[];
   maxCount: number;
   heights: { data: Float32Array; width: number; height: number; max: number };
-  /** Camera height and scroll budget for each week. */
-  altitude: Float32Array;
-  budget: Float32Array;
   beacons: Beacon[];
-  /** `start` is the first day, `label` a short name for it. */
-  months: { start: number; label: string; week: number; total: number }[];
   signs: Sign[];
 }
 
@@ -64,8 +60,6 @@ export interface Camera {
   morph: number;
   /** 0 to 1: how far the land has risen out of the water. */
   grow: number;
-  /** The week in view, for the readout. */
-  week: number;
 }
 
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
@@ -133,58 +127,29 @@ function buildHeights(counts: number[], weeks: number) {
   return { data, width, height, max };
 }
 
-function blur(values: Float32Array, radius: number) {
-  return values.map((_, i) => {
-    let sum = 0, weight = 0;
-    for (let d = -radius * 2; d <= radius * 2; d++) {
-      const w = Math.exp(-((d / radius) ** 2));
-      sum += w * values[clamp(i + d, 0, values.length - 1)];
-      weight += w;
-    }
-    return sum / weight;
-  });
-}
-
 export function buildWorld(startDay: string, counts: number[], milestones: Milestone[]): World {
   const start = Date.parse(startDay);
   const weeks = Math.ceil(counts.length / 7);
-  const totals = new Float32Array(weeks);
-  const tallest = new Float32Array(weeks);
-  counts.forEach((count, i) => {
-    const week = Math.floor(i / 7);
-    totals[week] += count;
-    tallest[week] = Math.max(tallest[week], peak(count));
-  });
-
-  // Fly just above the nearby peaks, and linger where there is something to see.
-  const nearby = tallest.map((_, i) => Math.max(...tallest.subarray(Math.max(0, i - 2), i + 4)));
-  const altitude = blur(nearby, 3).map(value => 2.6 + value * 0.85);
-  const budget = blur(totals.map(total => Math.min(1, Math.sqrt(total) / 6)), 2).map(v => 1 + 9 * v);
-
   const blank = (Date.parse(SINCE) - start) / DAY_MS;
-  const months: World["months"] = [];
   const signs: Sign[] = [{ text: SINCE.slice(0, 4), lane: 1, week: -7, lanes: 5 }];
   for (let i = blank, last = ""; i < counts.length; i++) {
     const date = new Date(start + i * DAY_MS);
     const month = date.toISOString().slice(0, 7);
-    if (month !== last) {
-      last = month;
-      const name = monthName.format(date);
-      const newYear = date.getUTCMonth() === 0 && months.length > 0;
-      const week = Math.floor(i / 7);
-      months.push({ start: date.getTime(), label: newYear ? `${name} ${month.slice(0, 4)}` : name, week, total: 0 });
-      // On the open water beside the land, where no mountain hides it.
-      signs.push({ text: name.toUpperCase(), lane: 7.6, week, lanes: 3 });
-      if (newYear) signs.push({ text: month.slice(0, 4), lane: 1, week, lanes: 5 });
-    }
-    months[months.length - 1].total += counts[i];
+    if (month === last) continue;
+    last = month;
+    const week = Math.floor(i / 7);
+    // On the open water beside the land, where no mountain hides it.
+    signs.push({ text: monthName.format(date).toUpperCase(), lane: 7.6, week, lanes: 3 });
+    if (i > blank && date.getUTCMonth() === 0) signs.push({ text: month.slice(0, 4), lane: 1, week, lanes: 5 });
   }
 
   const beacons = milestones
-    .map(milestone => ({ milestone, day: (Date.parse(milestone.created) - start) / DAY_MS }))
+    .map(({ name, created }, index) => ({ index, name, day: (Date.parse(created ?? "") - start) / DAY_MS }))
     .filter(({ day }) => day >= 0 && day < counts.length)
-    .map(({ milestone, day }, i) => ({
-      milestone,
+    .sort((a, b) => a.day - b.day)
+    .map(({ index, name, day }, i) => ({
+      index,
+      name,
       week: Math.floor(day / 7),
       lane: day % 7,
       height: 7.5 + (i % 3) * 1.5,
@@ -197,38 +162,9 @@ export function buildWorld(startDay: string, counts: number[], milestones: Miles
     counts,
     maxCount: Math.max(1, ...counts),
     heights: buildHeights(counts, weeks),
-    altitude,
-    budget,
     beacons,
-    months,
     signs,
   };
-}
-
-const LEAD_IN = 9; // weeks of open water before the first one
-const BEHIND = 5; // weeks between the camera and the week it looks at
-
-/** Scroll position (0..1) to the week the camera is at. */
-function weekAt(world: World, scroll: number) {
-  const t = clamp((scroll - FLIGHT_START) / (FLIGHT_END - FLIGHT_START), 0, 1);
-  const total = LEAD_IN + world.budget.reduce((a, b) => a + b, 0);
-  let left = t * total;
-  if (left < LEAD_IN) return left - LEAD_IN - BEHIND;
-  left -= LEAD_IN;
-  for (let week = 0; week < world.weeks; week++) {
-    if (left <= world.budget[week]) return week + left / world.budget[week] - BEHIND;
-    left -= world.budget[week];
-  }
-  return world.weeks - BEHIND;
-}
-
-/** The scroll position at which a week is in view. */
-export function scrollToWeek(world: World, week: number) {
-  const total = LEAD_IN + world.budget.reduce((a, b) => a + b, 0);
-  const at = clamp(week, 0, world.weeks - 1);
-  // The middle of the week, so that rounding cannot end up in the one before.
-  const before = LEAD_IN + world.budget.slice(0, at).reduce((a, b) => a + b, 0) + world.budget[at] / 2;
-  return FLIGHT_START + (before / total) * (FLIGHT_END - FLIGHT_START);
 }
 
 function lookAlong(yaw: number, pitch: number): [Vec3, Vec3] {
@@ -238,13 +174,83 @@ function lookAlong(yaw: number, pitch: number): [Vec3, Vec3] {
   return [forward, normalize(cross(forward, [0, 1, 0]))];
 }
 
+const isPortrait = (aspect: number) => aspect < 0.9;
+
+function lens(aspect: number): [number, number] {
+  const tanY = isPortrait(aspect) ? 0.72 : 0.52;
+  return [tanY * aspect, tanY];
+}
+
+/** Where the camera is and looks: x, y, z, yaw, pitch, and how far it has risen
+ * from the landscape (0) to the flat graph (1). */
+export type Pose = [number, number, number, number, number, number];
+
+// Every pose looks at the coast from the sea at the same angle, so that the
+// camera glides along it from one to the next.
+const YAW = -0.72;
+
+/** Out at sea, with the mountains of the last months in view, all of them below
+ * a line on screen (-1..1). */
+export function overviewPose(world: World, aspect: number, time: number, line: number): Pose {
+  // The camera is higher than any mountain, so they end below the horizon.
+  const pitch = Math.max(-0.17, -Math.atan(line * lens(aspect)[1]));
+  const along = world.weeks - (isPortrait(aspect) ? 27 : 33) + Math.sin(time * 0.05) * 2;
+  return [25, 10.5, along * FLIGHT_SCALE[1], YAW, pitch, 0];
+}
+
+/** Close to a beacon, with its foot at a point on screen (-1..1 on both axes). */
+export function beaconPose(beacon: Beacon, aspect: number, [x, y]: [number, number]): Pose {
+  const tan = lens(aspect);
+  // On upright screens the land stays below the text.
+  const pitch = isPortrait(aspect) ? 0.08 : -0.12;
+  const [forward, right] = lookAlong(YAW, pitch);
+  const up = cross(right, forward);
+  const ray = forward.map((f, i) => f + right[i] * x * tan[0] + up[i] * y * tan[1]) as Vec3;
+  const foot = beaconFoot(beacon, FLIGHT_SCALE);
+  // Off the coast if possible, but not too far from the beacon.
+  const distance = clamp((16 - foot[0]) / Math.max(0.1, -ray[0]), 17, 30);
+  return [
+    foot[0] - ray[0] * distance, foot[1] - ray[1] * distance, foot[2] - ray[2] * distance, YAW, pitch, 0,
+  ];
+}
+
+const FLY = 4.2; // per second; how eagerly the camera follows its goal
+
+/** Moves the camera from pose to pose. It can change its mind at any moment. */
+export function createFlight() {
+  let pose: Pose | undefined;
+  let speed: number[] = [0, 0, 0, 0, 0, 0];
+  return {
+    /** One step towards the goal, or right to it without `seconds`. */
+    step(goal: Pose, seconds?: number): Pose {
+      if (!pose || seconds === undefined) {
+        pose = [...goal];
+        speed = [0, 0, 0, 0, 0, 0];
+        return pose;
+      }
+      // Climb while there is far to go, over the mountains in between.
+      const left = Math.hypot(goal[0] - pose[0], goal[2] - pose[2]);
+      const target: Pose = [...goal];
+      target[1] += Math.min(9, left * 0.16);
+      // A critically damped spring, exact for steps of any length.
+      const decay = Math.exp(-FLY * seconds);
+      pose = pose.map((value, i) => {
+        const offset = value - target[i];
+        const push = speed[i] + FLY * offset;
+        speed[i] = (speed[i] - FLY * push * seconds) * decay;
+        return target[i] + (offset + push * seconds) * decay;
+      }) as Pose;
+      if (Math.abs(goal[5] - pose[5]) < 2e-3) pose[5] = goal[5];
+      return pose;
+    },
+  };
+}
+
 export interface View {
-  scroll: number;
+  pose: Pose;
   grow: number;
   /** Pointer position, -1..1 on both axes. */
   steer: [number, number];
-  /** Seconds, for slow drifting; constant when motion is reduced. */
-  time: number;
   /** Character cells on screen, and the shape of one (width / height). */
   cols: number;
   rows: number;
@@ -252,52 +258,24 @@ export interface View {
 }
 
 export function cameraAt(world: World, view: View): Camera {
-  const { scroll, grow, steer, time, cols, rows, cellAspect } = view;
+  const { pose: [x, y, z, yaw, pitch, lift], grow, steer, cols, rows, cellAspect } = view;
   const aspect = (cols * cellAspect) / rows;
-  const portrait = aspect < 0.9;
-  const tanY = portrait ? 0.72 : 0.52;
-  const tan: [number, number] = [tanY * aspect, tanY];
+  const portrait = isPortrait(aspect);
+  const tan = lens(aspect);
   const [sx, sz] = FLIGHT_SCALE;
 
-  const week = weekAt(world, scroll);
-  const i = clamp(week, 0, world.weeks - 1.001);
-  const altitude = mix(
-    world.altitude[Math.floor(i)],
-    world.altitude[Math.min(world.weeks - 1, Math.floor(i) + 1)],
-    i % 1,
-  );
-  let yaw = -Math.cos(week * 0.16) * 0.1;
-  let pitch = -0.2;
-  let position: Vec3 = [Math.sin(week * 0.16) * 3.2 - steer[0] * 1.5, altitude, week * sz];
-
-  const leaving = smooth(OPENING_END, FLIGHT_START, scroll);
-  if (leaving < 1) {
-    // Opening: drift along the mountains of the last months, out at sea. Then
-    // back away from them to where it all begins.
-    const along = world.weeks - (portrait ? 27 : 33) + Math.sin(time * 0.05) * 2;
-    position = mix3([25, 10.5, along * sz], position, leaving);
-    position[1] += Math.sin(leaving * Math.PI) * 5;
-    yaw = mix(-0.72, yaw, leaving);
-    pitch = mix(-0.17, pitch, leaving);
-  }
-  const [forward, right] = lookAlong(
-    yaw - steer[0] * mix(0.08, 0.3, leaving),
-    pitch - steer[1] * mix(0.04, 0.12, leaving),
-  );
-
-  const rise = smooth(FLIGHT_END, MAP_START, scroll);
+  const [forward, right] = lookAlong(yaw - steer[0] * 0.07, pitch - steer[1] * 0.035);
+  const position: Vec3 = [x + right[0] * steer[0], y, z + right[2] * steer[0]];
+  const rise = clamp(lift, 0, 1);
   if (rise === 0) {
-    return {
-      position, forward, right, up: cross(right, forward),
-      tan, scale: [sx, sz], morph: 0, grow, week: week + BEHIND,
-    };
+    return { position, forward, right, up: cross(right, forward), tan, scale: [sx, sz], morph: 0, grow };
   }
 
   // Rise until the strip lies flat below. A day covers a whole number of
   // character cells there, so that the graph's gaps stay even.
   const cellsPerWeek = portrait ? rows / (MAP_WEEKS + 12) : (cols * cellAspect) / (MAP_WEEKS + 5);
   const day = Math.max(1, Math.floor(cellsPerWeek));
-  const distance = rows / (2 * tanY * day);
+  const distance = rows / (2 * tan[1] * day);
   const centerWeek = world.weeks - MAP_WEEKS / 2;
   const down: [Vec3, Vec3] = portrait
     ? [[0, -1, 0], [-1, 0, 0]] // newest week on top
@@ -316,7 +294,7 @@ export function cameraAt(world: World, view: View): Camera {
   const flat = smooth(0.35, 1, rise);
   const scale: [number, number] = [mix(sx, 1, flat), mix(sz, 1, flat)];
   // Blend in days and weeks rather than world units, because the scale changes.
-  const from: Vec3 = [position[0] / sx, position[1], week];
+  const from: Vec3 = [position[0] / sx, position[1], position[2] / sz];
   // Back away faster than the view tilts down, which keeps the land in sight.
   const at = mix3(from, above, 1 - (1 - rise) ** 2.5);
   const f = normalize(mix3(forward, down[0], rise));
@@ -326,7 +304,7 @@ export function cameraAt(world: World, view: View): Camera {
   return {
     position: [at[0] * scale[0], at[1] + Math.sin(rise * Math.PI) * 9, at[2] * scale[1]],
     forward: f, right: r, up: cross(r, f),
-    tan, scale, morph: flat, grow, week: world.weeks - 1,
+    tan, scale, morph: flat, grow,
   };
 }
 
@@ -344,11 +322,13 @@ export function project(camera: Camera, point: Vec3) {
   };
 }
 
-export const beaconTop = (beacon: Beacon, camera: Camera): Vec3 => [
-  (3 - beacon.lane) * camera.scale[0],
-  beacon.height * (1 - camera.morph) * camera.grow,
-  (beacon.week + 0.5) * camera.scale[1],
-];
+export const beaconFoot = ({ lane, week }: Beacon, scale: readonly [number, number]): Vec3 =>
+  [(3 - lane) * scale[0], 0, (week + 0.5) * scale[1]];
+
+export const beaconTop = (beacon: Beacon, { scale, morph, grow }: Camera): Vec3 => {
+  const [x, , z] = beaconFoot(beacon, scale);
+  return [x, beacon.height * (1 - morph) * grow, z];
+};
 
 /** The day under a point on screen, as an index into `counts`. */
 export function pick(world: World, camera: Camera, x: number, y: number): number | null {

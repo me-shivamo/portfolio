@@ -1,15 +1,6 @@
 import { projects, type Project } from "../data/projects";
 import type { Repo } from "./github";
 
-/** A point in time that gets a beacon in the landscape. */
-export interface Milestone {
-  name: string;
-  /** What it is, for projects that have a story on this page. */
-  line?: string;
-  href: string;
-  created: string;
-}
-
 export interface DatedProject extends Project {
   /** First day and last push, over all its repositories. */
   created?: string;
@@ -19,9 +10,9 @@ export interface DatedProject extends Project {
 }
 
 /** Put the stories and the facts from GitHub together. */
-export function joinProjects(repos: Repo[]) {
+export function joinProjects(repos: Repo[]): DatedProject[] {
   const byName = new Map(repos.map(repo => [repo.name, repo]));
-  const dated: DatedProject[] = projects.map(project => {
+  return projects.map(project => {
     const own = project.repos.flatMap(({ name }) => byName.get(name) ?? []);
     return {
       ...project,
@@ -33,15 +24,4 @@ export function joinProjects(repos: Repo[]) {
       }),
     };
   });
-
-  const told = new Set(projects.flatMap(project => project.repos.map(({ name }) => name)));
-  const others = repos.filter(repo => !told.has(repo.name) && repo.url);
-
-  const milestones: Milestone[] = [
-    ...dated.flatMap(({ name, line, slug, created }) =>
-      created ? [{ name, line, href: `#${slug}`, created }] : []),
-    ...others.filter(repo => !repo.fork).map(({ name, url, created }) => ({ name, href: url!, created })),
-  ].sort((a, b) => a.created.localeCompare(b.created));
-
-  return { projects: dated, others, milestones };
 }

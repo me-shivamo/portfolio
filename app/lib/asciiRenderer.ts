@@ -34,6 +34,8 @@ uniform sampler2D uHeights, uDays, uSignTexts;
 uniform vec4 uBeacons[${MAX_BEACONS}]; // lane, week, height
 uniform vec3 uSigns[${MAX_SIGNS}]; // lane, week, lanes
 uniform int uBeaconCount, uSignCount;
+uniform vec4 uCone; // foot x and y, left and right end on top, in cells
+uniform float uConeTop, uConePower;
 out vec4 cell;
 
 const float FAR = 105.0;
@@ -166,6 +168,26 @@ void main() {
     value = (0.5 + 0.35 * pulse) * exp(-along * 0.012);
   }
 
+  // The light that a beacon throws up at a picture: characters rising in a fan.
+  float up = (id.y + 0.5 - uCone.y) / max(1.0, uConeTop - uCone.y);
+  if (uConePower > 0.0 && up > 0.0 && up <= 1.0) {
+    float left = mix(uCone.x, uCone.z, up), right = mix(uCone.x, uCone.w, up);
+    float across = (id.x + 0.5 - left) / max(1.0, right - left);
+    if (across > 0.0 && across < 1.0) {
+      float ray = floor(across * 64.0);
+      float trail = fract(up * 0.8 - uTime * (0.3 + 0.4 * hash(vec2(ray, 3.0))) + hash(vec2(ray, 7.0)));
+      float middle = 1.0 - abs(across * 2.0 - 1.0);
+      float light = 0.2 + 0.24 * middle + 0.3 * (1.0 - up) + 0.4 * trail * trail * trail * trail;
+      // It lies over the land, whose shape stays visible in it.
+      light = uConePower * light * (0.75 + 0.5 * value);
+      if (!beam) {
+        water = false;
+        if (light > value * 0.5) kind = 1.0;
+        value = mix(value, light, uConePower);
+      }
+    }
+  }
+
   if (hovered && value > 0.0) { kind = 1.0; value = max(value, 0.45) + 0.12; }
 
   value = clamp(value, 0.0, 1.0);
@@ -262,6 +284,8 @@ export interface Frame {
   camera: Camera;
   time: number;
   hover: number | null;
+  /** The light from a beacon to a picture, in cells from the bottom left. */
+  cone: { foot: [number, number]; left: number; right: number; top: number; power: number } | null;
 }
 
 /** Throws when WebGL 2 is not available. */
@@ -351,7 +375,7 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
       return { cols, rows, width: canvas.width / dpr, height: canvas.height / dpr };
     },
 
-    draw({ camera, time, hover }: Frame) {
+    draw({ camera, time, hover, cone }: Frame) {
       gl.bindVertexArray(vao);
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       gl.viewport(0, 0, cols, rows);
@@ -367,6 +391,11 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
       gl.uniform1f(trace.at("uGrow"), camera.grow);
       gl.uniform1f(trace.at("uDayRows"), rows / (2 * camera.tan[1] * camera.position[1]));
       gl.uniform1f(trace.at("uTime"), time);
+      gl.uniform1f(trace.at("uConePower"), cone?.power ?? 0);
+      if (cone) {
+        gl.uniform4f(trace.at("uCone"), ...cone.foot, cone.left, cone.right);
+        gl.uniform1f(trace.at("uConeTop"), cone.top);
+      }
       gl.uniform2f(trace.at("uHover"), hover === null ? -1 : hover % 7, hover === null ? -1 : Math.floor(hover / 7));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 

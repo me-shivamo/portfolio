@@ -1,13 +1,24 @@
+/* As large as the space for it allows; see .slot in ProjectPanel.module.css. */
 .frame {
   position: relative;
+  width: min(100cqw, 100cqh * var(--aspect));
+  aspect-ratio: var(--aspect);
   overflow: hidden;
+}
+
+.frame[data-open] {
   outline: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
 }
 
 .frame img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  visibility: hidden;
+}
+
+.frame[data-open] img {
+  visibility: inherit;
 }
 
 .frame canvas {
