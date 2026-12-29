@@ -39,3 +39,23 @@ We added two private projects that live under other accounts, because leaving th
 *29 December 2026 · Bug*
 
 The new page would not scroll in development although the production build was fine. We blamed the long-running dev server first, but a restart changed nothing: Turbopack's cache on disk still held an old copy of the global stylesheet. Clearing `.next/dev/cache` fixed it. It is worth remembering when a style change seems to have no effect.
+
+### The portrait now melts into the landscape
+*29 December 2026 · Feature*
+
+The GitHub page used to sit behind a link, and we suspected most visitors would never click it. So we moved the whole thing onto the landing page. As you scroll, the columns of the ASCII portrait slip down the screen like the old Doom screen melt, and the mountains rise out of the water where they land. It works because both pictures were already made of the same characters. The old `/github` address still leads to the right place.
+
+### We start the story where the work starts
+*29 December 2026 · Decision*
+
+The first version of the flight opened with years of almost empty sea. It was true, but it kept people waiting for the part worth seeing. The timeline now begins in October 2025, when the regular work began, and older years and projects are no longer loaded at all. The start date is a single constant, so moving it later is a one-line change.
+
+### One canvas setting made the portrait ten times faster
+*29 December 2026 · Bug*
+
+While testing on a machine without a graphics card, we found the landing page idling at 2 frames per second, and the previous version did the same. The portrait copies thousands of tiny characters per frame, and each copy went through an emulated graphics card. We now draw into an off-screen canvas kept in normal memory and send one finished picture per frame. The same machine went from 2 to about 20 frames per second.
+
+### A deleted page kept reloading the site
+*29 December 2026 · Bug*
+
+After moving the GitHub page into the landing page, the development site reloaded itself every couple of seconds. The running dev server still remembered the route we had deleted, crashed when it looked for it, and told the browser to start over. Production was never affected. Stopping the server, clearing `.next/dev` and starting again fixed it, which is now our first step after removing a route.
