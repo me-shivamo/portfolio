@@ -3,6 +3,7 @@
 // mountains, quiet ones stay under water. Everything here is plain math, shared
 // by the renderer, the labels and the pointer.
 import { DAY_MS, SINCE } from "./github";
+import { createSpring } from "./spring";
 
 export type Vec3 = [number, number, number];
 
@@ -64,18 +65,18 @@ export interface Camera {
 
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const smooth = (from: number, to: number, x: number) => {
+export const smooth = (from: number, to: number, x: number) => {
   const t = clamp((x - from) / (to - from), 0, 1);
   return t * t * (3 - 2 * t);
 };
 const mix3 = (a: Vec3, b: Vec3, t: number): Vec3 => [
   mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t),
 ];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
+export const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0],
 ];
-const normalize = (a: Vec3): Vec3 => {
+export const normalize = (a: Vec3): Vec3 => {
   const length = Math.hypot(...a);
   return [a[0] / length, a[1] / length, a[2] / length];
 };
@@ -167,16 +168,16 @@ export function buildWorld(startDay: string, counts: number[], milestones: Miles
   };
 }
 
-function lookAlong(yaw: number, pitch: number): [Vec3, Vec3] {
+export function lookAlong(yaw: number, pitch: number): [Vec3, Vec3] {
   const forward: Vec3 = [
     Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch),
   ];
   return [forward, normalize(cross(forward, [0, 1, 0]))];
 }
 
-const isPortrait = (aspect: number) => aspect < 0.9;
+export const isPortrait = (aspect: number) => aspect < 0.9;
 
-function lens(aspect: number): [number, number] {
+export function lens(aspect: number): [number, number] {
   const tanY = isPortrait(aspect) ? 0.72 : 0.52;
   return [tanY * aspect, tanY];
 }
@@ -187,7 +188,12 @@ export type Pose = [number, number, number, number, number, number];
 
 // Every pose looks at the coast from the sea at the same angle, so that the
 // camera glides along it from one to the next.
-const YAW = -0.72;
+export const YAW = -0.72;
+
+/** For the sky, the camera goes down to the water and looks up over the mountains. */
+const SKY_HEIGHT = 2.6;
+/** Higher up on upright screens, where the dial needs the room of the mountains. */
+export const skyPitch = (aspect: number) => (isPortrait(aspect) ? 0.64 : 0.36);
 
 /** Out at sea, with the mountains of the last months in view, all of them below
  * a line on screen (-1..1). */
@@ -218,28 +224,16 @@ const FLY = 4.2; // per second; how eagerly the camera follows its goal
 
 /** Moves the camera from pose to pose. It can change its mind at any moment. */
 export function createFlight() {
-  let pose: Pose | undefined;
-  let speed: number[] = [0, 0, 0, 0, 0, 0];
+  const spring = createSpring(FLY);
   return {
     /** One step towards the goal, or right to it without `seconds`. */
     step(goal: Pose, seconds?: number): Pose {
-      if (!pose || seconds === undefined) {
-        pose = [...goal];
-        speed = [0, 0, 0, 0, 0, 0];
-        return pose;
+      const target = [...goal];
+      if (spring.at.length && seconds !== undefined) {
+        // Climb while there is far to go, over the mountains in between.
+        target[1] += Math.min(9, Math.hypot(goal[0] - spring.at[0], goal[2] - spring.at[2]) * 0.16);
       }
-      // Climb while there is far to go, over the mountains in between.
-      const left = Math.hypot(goal[0] - pose[0], goal[2] - pose[2]);
-      const target: Pose = [...goal];
-      target[1] += Math.min(9, left * 0.16);
-      // A critically damped spring, exact for steps of any length.
-      const decay = Math.exp(-FLY * seconds);
-      pose = pose.map((value, i) => {
-        const offset = value - target[i];
-        const push = speed[i] + FLY * offset;
-        speed[i] = (speed[i] - FLY * push * seconds) * decay;
-        return target[i] + (offset + push * seconds) * decay;
-      }) as Pose;
+      const pose = spring.step(target, seconds) as Pose;
       if (Math.abs(goal[5] - pose[5]) < 2e-3) pose[5] = goal[5];
       return pose;
     },
@@ -248,6 +242,8 @@ export function createFlight() {
 
 export interface View {
   pose: Pose;
+  /** 0 to 1: how far the camera has turned from the land to the sky. */
+  tilt: number;
   grow: number;
   /** Pointer position, -1..1 on both axes. */
   steer: [number, number];
@@ -258,14 +254,14 @@ export interface View {
 }
 
 export function cameraAt(world: World, view: View): Camera {
-  const { pose: [x, y, z, yaw, pitch, lift], grow, steer, cols, rows, cellAspect } = view;
+  const { pose: [x, y, z, yaw, pitch, lift], tilt, grow, steer, cols, rows, cellAspect } = view;
   const aspect = (cols * cellAspect) / rows;
   const portrait = isPortrait(aspect);
   const tan = lens(aspect);
   const [sx, sz] = FLIGHT_SCALE;
 
-  const [forward, right] = lookAlong(yaw - steer[0] * 0.07, pitch - steer[1] * 0.035);
-  const position: Vec3 = [x + right[0] * steer[0], y, z + right[2] * steer[0]];
+  const [forward, right] = lookAlong(yaw - steer[0] * 0.07, mix(pitch, skyPitch(aspect), tilt) - steer[1] * 0.035);
+  const position: Vec3 = [x + right[0] * steer[0], mix(y, SKY_HEIGHT, tilt), z + right[2] * steer[0]];
   const rise = clamp(lift, 0, 1);
   if (rise === 0) {
     return { position, forward, right, up: cross(right, forward), tan, scale: [sx, sz], morph: 0, grow };

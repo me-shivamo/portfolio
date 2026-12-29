@@ -1,0 +1,311 @@
+/* Text on the left, and the dial of stars on the right. The script fades it in. */
+.sky {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  --soft: color-mix(in srgb, var(--text) 74%, transparent);
+  --column: clamp(320px, 38vw, 640px);
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--page) 26%, transparent 52%);
+  opacity: 0.9;
+}
+
+.slot {
+  position: absolute;
+  inset: 72px max(20px, calc(var(--edge) * 0.6)) calc(var(--dock) + 5svh) calc(var(--edge) + var(--column));
+}
+
+.panel {
+  position: absolute;
+  top: clamp(88px, 13svh, 140px);
+  bottom: calc(var(--dock) + 8px);
+  left: var(--edge);
+  width: var(--column);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.16s ease-in, transform 0.16s ease-in, visibility 0.16s;
+}
+
+.panel[data-active] {
+  visibility: inherit;
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.4s 0.18s ease-out, transform 0.5s 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+
+.panel[data-active] > * {
+  pointer-events: auto;
+}
+
+.panel :is(h2, h3) {
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.panel h2 {
+  font-size: clamp(36px, 4.6vw, 76px);
+  line-height: 1.04;
+}
+
+.panel h3 {
+  font-size: clamp(30px, 3.3vw, 56px);
+  line-height: 1.05;
+}
+
+.panel p {
+  max-width: 34em;
+  margin-top: 16px;
+  font-size: clamp(17px, 1.3vw, 21px);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.panel p > span {
+  white-space: nowrap;
+}
+
+.panel .org {
+  margin-top: 8px;
+  font-size: clamp(19px, 1.55vw, 25px);
+  line-height: 1.28;
+}
+
+.panel .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: 16px;
+  line-height: 28px;
+}
+
+.panel .key {
+  color: var(--soft);
+  font-size: 17px;
+}
+
+.panel blockquote {
+  margin-top: 22px;
+}
+
+.panel blockquote p {
+  margin: 0;
+  color: var(--accent);
+  font-size: clamp(19px, 1.7vw, 27px);
+  line-height: 1.3;
+}
+
+.panel blockquote footer {
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 16px;
+}
+
+.posts {
+  margin-top: 14px;
+  list-style: none;
+}
+
+.posts li {
+  padding: 5px 0;
+  font-size: clamp(16px, 1.2vw, 19px);
+  line-height: 1.35;
+}
+
+.posts span {
+  margin-left: 8px;
+  color: var(--soft);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.panel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 32px;
+  margin-top: 10px;
+}
+
+.actions > * {
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(19px, 1.5vw, 24px);
+  cursor: pointer;
+}
+
+.actions > *,
+.posts a {
+  text-decoration: underline 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 5px;
+}
+
+:is(.actions > *, .posts a):hover {
+  text-decoration-color: currentColor;
+}
+
+:is(.years, .stars, .trails) > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+
+.years > * {
+  padding: 0 4px;
+  color: var(--soft);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.stars > * {
+  width: 30px;
+  height: 30px;
+  pointer-events: auto;
+}
+
+.trails > * {
+  padding: 3px 8px;
+  border: 0;
+  background: color-mix(in srgb, var(--page) 85%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.trails[data-quiet] > * {
+  color: var(--soft);
+}
+
+.trails > [data-open][data-open] {
+  color: var(--accent);
+}
+
+.trails > :hover:hover {
+  background: var(--accent);
+  color: var(--page);
+}
+
+/* Upright screens: the text on top, and the dial below it. */
+@media (max-aspect-ratio: 1/1) {
+  .sky {
+    --column: calc(100vw - 2 * var(--edge));
+  }
+
+  .shade {
+    background: linear-gradient(var(--page) 45%, transparent 62%);
+  }
+
+  .panel {
+    top: 76px;
+    bottom: 40svh;
+  }
+
+  .panel p {
+    margin-top: 12px;
+  }
+
+  .panel .actions {
+    gap: 0 20px;
+    margin-top: 4px;
+  }
+
+  .actions > * {
+    font-size: 17px;
+  }
+
+  .slot {
+    inset: 62svh 12px calc(var(--dock) + 3svh);
+  }
+
+  .trails > *,
+  .years > * {
+    font-size: 14px;
+  }
+}
+
+/* Little phones. */
+@media (max-aspect-ratio: 1/1) and (max-height: 739px) {
+  .panel {
+    top: 66px;
+    bottom: 27svh;
+  }
+
+  .panel h3 {
+    font-size: 27px;
+  }
+
+  .panel p {
+    margin-top: 10px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .panel blockquote {
+    margin-top: 12px;
+  }
+
+  .panel h2 {
+    font-size: 32px;
+  }
+
+  .panel .key {
+    display: none;
+  }
+
+  .slot {
+    top: 73svh;
+  }
+}
+
+/* Phones on their side. */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .panel {
+    top: 72px;
+  }
+
+  .panel h2,
+  .panel h3 {
+    font-size: 26px;
+  }
+
+  .panel p {
+    margin-top: 8px;
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .panel .key {
+    display: none;
+  }
+
+  .slot {
+    top: 56px;
+    bottom: calc(var(--dock) + 4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panel[data-active] {
+    transition: none;
+    transform: none;
+  }
+}

@@ -1,12 +1,16 @@
-/* One screen for the hero to melt, and one for everything else. */
+/* One screen for the hero to melt, one for the land and one for the sky. */
 .section {
   position: relative;
-  height: 200svh;
+  height: 300svh;
 }
 
 .anchor {
   position: absolute;
   top: 100svh;
+}
+
+.anchor[data-sky] {
+  top: 200svh;
 }
 
 /* Pinned on top of the stage; the script hides it when it has melted. */
@@ -59,7 +63,7 @@
 }
 
 .stage[data-open] .shade {
-  opacity: 0.92;
+  opacity: calc(0.92 * (1 - var(--lift, 0)));
 }
 
 .ui {
@@ -175,100 +179,6 @@
   bottom: calc(43% + 6.1vw + 28px);
 }
 
-.dock {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  align-items: center;
-  height: var(--dock);
-  /* As wide as the text above it, or wider where the names need it. */
-  padding: 0 max(6px, min(var(--edge) - 12px, (100vw - 1400px) / 2));
-  background: linear-gradient(transparent, var(--page) 60%);
-  pointer-events: auto;
-}
-
-.dock button {
-  flex-shrink: 0;
-  height: 44px;
-  border: 0;
-  background: none;
-}
-
-.dock > button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-}
-
-.dock > button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-.dock svg {
-  width: 24px;
-  height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tabs {
-  position: relative;
-  flex: 1;
-  display: flex;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
-  padding: 0 10px;
-}
-
-.tabs,
-.tabs * {
-  touch-action: auto;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .tabs {
-    scroll-behavior: smooth;
-  }
-}
-
-.tabs button {
-  padding: 0 clamp(7px, 0.49vw, 12px);
-  font-size: clamp(16px, 0.95vw, 19px);
-  white-space: nowrap;
-}
-
-/* So that all names fit on most laptops. */
-@media (min-width: 1200px) and (max-width: 1599px) {
-  .tabs button {
-    font-size: 15px;
-  }
-}
-
-/* In the middle as long as there is room. */
-.tabs :first-child {
-  margin-left: auto;
-}
-
-.tabs :last-child {
-  margin-right: auto;
-}
-
-.dock button:not(:disabled):hover,
-.tabs [aria-selected="true"] {
-  color: var(--accent);
-}
-
-.tabs [aria-selected="true"] {
-  text-decoration: underline 1px;
-  text-underline-offset: 6px;
-}
-
 .stage :is(a, button):focus-visible {
   outline: 1px solid currentColor;
   outline-offset: -2px;
@@ -341,14 +251,10 @@
   bottom: auto;
 }
 
-/* Nothing melts: the hero is one screen, and this the next. */
+/* Nothing melts: the hero is one screen, and this the next. The view changes
+   from the land to the sky at once, halfway to the last one. */
 @media (prefers-reduced-motion: reduce) {
-  .section {
-    height: auto;
-  }
-
-  .hero,
-  .stage {
+  .hero {
     position: relative;
     margin-bottom: 0;
   }

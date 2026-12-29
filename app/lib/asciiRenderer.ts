@@ -3,6 +3,7 @@
 // which glyph. The second stamps the glyphs from an atlas.
 import { CHARS } from "./ascii";
 import { MAP_WEEKS, type Camera, type World } from "./landscape";
+import type { Dial, Star, Trail } from "./sky";
 import type { Theme } from "./useTheme";
 
 type RGB = [number, number, number];
@@ -18,6 +19,10 @@ const WATER = " .-~=";
 const GLYPHS = CHARS + WATER + "|";
 const MAX_BEACONS = 40;
 const MAX_SIGNS = 40;
+const MAX_TRAILS = 12;
+const MAX_STARS = 32;
+/** Characters that follow a line: flat, rising, upright and falling. */
+const STROKES = ["-", "/", "|", "\\"].map(stroke => CHARS.indexOf(stroke));
 
 const VERTEX = `#version 300 es
 void main() {
@@ -36,6 +41,13 @@ uniform vec3 uSigns[${MAX_SIGNS}]; // lane, week, lanes
 uniform int uBeaconCount, uSignCount;
 uniform vec4 uCone; // foot x and y, left and right end on top, in cells
 uniform float uConeTop, uConePower;
+uniform vec3 uPole, uEast, uNorth;
+uniform vec2 uDial; // radius and turn
+uniform float uStarlight, uExposure;
+uniform vec4 uTrails[${MAX_TRAILS}]; // radius, start, length, glow
+uniform vec4 uStars[${MAX_STARS}]; // x, y, size, glow
+uniform int uTrailCount, uStarCount;
+uniform vec2 uYears; // where one starts, and how long it is
 out vec4 cell;
 
 const float FAR = 105.0;
@@ -64,6 +76,74 @@ float signAt(vec2 day) {
   return 0.0;
 }
 
+const float TURN = 6.2831853;
+
+// The night sky with the shutter left open. Gives the brightness, whether it is
+// in the accent color, and the direction of the line, or -1 where it is none.
+vec3 sky(vec3 d) {
+  float ahead = dot(d, uPole);
+  if (ahead < 0.1) return vec3(0.0, 0.0, -1.0);
+  vec2 q = vec2(dot(d, uEast), dot(d, uNorth)) / (ahead * uDial.x);
+  float r = max(1e-4, length(q)), turned = atan(q.x, q.y);
+  float angle = mod(turned - uDial.y + TURN * 0.5, TURN) - TURN * 0.5;
+  float cell = 2.0 * uTan.x / uGrid.x / uDial.x; // the width of a character
+  // Half of what a character covers across the line, as it is twice as tall.
+  float thin = cell * (abs(q.y) + 0.5 * abs(q.x)) / r;
+  float value = 0.0, kind = 0.0;
+  float stroke = mod(floor(atan(-q.x, q.y) / TURN * 8.0 + 0.5), 4.0);
+
+  // Other stars, for everything that has nothing to do with this.
+  float wide = cell * 5.0, ring = floor(r / wide);
+  float a = hash(vec2(ring, 5.0)), b = hash(vec2(ring, 8.0));
+  if (abs(fract(r / wide) - 0.5) * wide < thin * 0.9) {
+    float parts = 2.0 + floor(a * 4.0);
+    float at = fract((turned / TURN - uTime * 0.0016) * parts + b * 9.0);
+    float fill = mix(0.012, 0.2 + 0.5 * b, uExposure);
+    if (at < fill) value = (0.1 + 0.2 * a * b) * (0.35 + 0.65 * at / fill);
+  }
+
+  // The first day of every year.
+  float year = (angle - uYears.x) / uYears.y;
+  if (year > -0.5 && abs(year - floor(year + 0.5)) * uYears.y * r < cell * 0.55 && r > 0.13 && r < 0.98) {
+    value = max(value, 0.2 * uExposure);
+    stroke = mod(stroke + 2.0, 4.0);
+  }
+
+  for (int i = 0; i < uTrailCount; i++) {
+    vec4 trail = uTrails[i];
+    float off = abs(r - trail.x), half_ = max(0.024, thin);
+    if (off > half_) continue;
+    float along = mod(angle - trail.y, TURN), length_ = max(trail.z * uExposure, thin / r);
+    if (along > length_) continue;
+    // Several strands, with light running along them.
+    float strand = hash(vec2(floor(r / (cell * 1.6)), float(i)));
+    float run = fract(along * 0.9 - uTime * (0.05 + 0.08 * strand) + strand * 7.0);
+    float light = 0.38 + 0.22 * (1.0 - off / half_) + 0.2 * strand + 0.2 * run * run * run;
+    light *= 0.55 + 0.45 * along / length_;
+    light += 0.4 * smoothstep(0.05, 0.0, (length_ - along) * r); // the star itself
+    value = max(value * 0.5, light * (trail.w > 1.0 ? 0.75 + 0.35 * trail.w : trail.w));
+    kind = trail.w > 1.5 ? 1.0 : 0.0;
+    stroke = -1.0;
+  }
+
+  for (int i = 0; i < uStarCount; i++) {
+    vec4 star = uStars[i];
+    vec2 to = abs(q - star.xy);
+    float size = max(star.z, cell * 1.3);
+    if (max(to.x, to.y) > size * 3.2) continue;
+    float twinkle = 0.86 + 0.14 * sin(uTime * 2.3 + float(i) * 2.4);
+    float light = 1.15 * (1.0 - smoothstep(size * 0.35, size, length(to)));
+    if (to.y < cell) light = max(light, 0.8 - to.x / (size * 3.2));
+    if (to.x < cell * 0.5) light = max(light, 0.8 - to.y / (size * 3.2));
+    light *= twinkle * min(1.0, star.w);
+    if (light <= max(value, 0.04)) continue;
+    value = light;
+    kind = star.w > 1.5 ? 1.0 : 0.0;
+    stroke = -1.0;
+  }
+  return vec3(value * uStarlight * smoothstep(0.0, 0.06, d.y), kind, stroke);
+}
+
 void main() {
   vec2 id = floor(gl_FragCoord.xy);
   vec2 ndc = gl_FragCoord.xy / uGrid * 2.0 - 1.0;
@@ -71,7 +151,7 @@ void main() {
   vec3 d = normalize(uForward + uRight * ndc.x * uTan.x + uUp * ndc.y * uTan.y);
   float tick = floor(uTime * 12.0);
 
-  float value = 0.0, kind = 0.0;
+  float value = 0.0, kind = 0.0, stroke = -1.0;
   bool water = false, solid = false;
 
   // Walk along the ray until it is under the ground or reaches the water.
@@ -124,6 +204,11 @@ void main() {
     value = mix(value, 0.78 + 0.2 * swell, label * exp(-t * 0.014));
     if (label > 0.4) water = false;
     value *= (1.0 - uMorph) * smoothstep(0.0, 0.5, uGrow);
+  } else if (uStarlight > 0.0) {
+    vec3 seen = sky(d);
+    value = seen.x;
+    kind = seen.y;
+    stroke = seen.z;
   }
 
   // Lean over the edge of the flat graph as the land sinks into it.
@@ -157,7 +242,7 @@ void main() {
     float along = dot(toBeam, d.xz) / dot(d.xz, d.xz);
     if (along < 1.0 || along > tHit || along > FAR) continue;
     vec3 near = o + d * along;
-    float top = beacon.z * (1.0 - uMorph) * uGrow;
+    float top = beacon.z * (1.0 - uMorph) * uGrow * (1.0 - uStarlight); // no light under the stars
     if (near.y < 0.0 || near.y > top) continue;
     float cellWidth = 2.0 * uTan.x / uGrid.x * along;
     if (distance(near.xz, at) > max(0.035, cellWidth * 0.62)) continue;
@@ -193,6 +278,7 @@ void main() {
   value = clamp(value, 0.0, 1.0);
   float glyph = floor(value * ${CHARS.length - 1}.0);
   if (water) glyph = ${CHARS.length}.0 + floor(min(0.99, value * 2.6) * ${WATER.length}.0);
+  if (stroke >= 0.0) glyph = vec4(${STROKES.map(i => `${i}.0`).join(", ")})[int(stroke)];
   if (beam) glyph = ${GLYPHS.length - 1}.0;
   // A few characters flicker, and many more while the land is still rising.
   if (value > 0.04 && !water && hash(id * 1.7 + tick) < 0.0015 + 0.25 * (1.0 - uGrow))
@@ -280,8 +366,20 @@ function drawSigns(texts: string[]) {
   return canvas;
 }
 
+export interface SkyFrame {
+  dial: Dial;
+  /** 0 to 1: how bright it is, and how long the shutter has been open. */
+  starlight: number;
+  exposure: number;
+  /** Glows from 0 to 1, and in the accent color up to 2. */
+  trails: (Trail & { glow: number })[];
+  stars: (Star & { glow: number })[];
+  years: { angle: number }[];
+}
+
 export interface Frame {
   camera: Camera;
+  sky: SkyFrame | null;
   time: number;
   hover: number | null;
   /** The light from a beacon to a picture, in cells from the bottom left. */
@@ -375,7 +473,7 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
       return { cols, rows, width: canvas.width / dpr, height: canvas.height / dpr };
     },
 
-    draw({ camera, time, hover, cone }: Frame) {
+    draw({ camera, sky, time, hover, cone }: Frame) {
       gl.bindVertexArray(vao);
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       gl.viewport(0, 0, cols, rows);
@@ -395,6 +493,22 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
       if (cone) {
         gl.uniform4f(trace.at("uCone"), ...cone.foot, cone.left, cone.right);
         gl.uniform1f(trace.at("uConeTop"), cone.top);
+      }
+      gl.uniform1f(trace.at("uStarlight"), sky?.starlight ?? 0);
+      if (sky) {
+        const { dial, exposure, years } = sky;
+        const trails = sky.trails.slice(0, MAX_TRAILS), stars = sky.stars.slice(0, MAX_STARS);
+        gl.uniform1f(trace.at("uExposure"), exposure);
+        gl.uniform3f(trace.at("uPole"), ...dial.pole);
+        gl.uniform3f(trace.at("uEast"), ...dial.east);
+        gl.uniform3f(trace.at("uNorth"), ...dial.north);
+        gl.uniform2f(trace.at("uDial"), dial.radius, dial.spin);
+        gl.uniform1i(trace.at("uTrailCount"), trails.length);
+        gl.uniform4fv(trace.at("uTrails"), trails.flatMap(t => [t.radius, t.start, t.length, t.glow]));
+        gl.uniform1i(trace.at("uStarCount"), stars.length);
+        gl.uniform4fv(trace.at("uStars"), stars.flatMap(({ radius, angle, size, glow }) =>
+          [radius * Math.sin(angle + dial.spin), radius * Math.cos(angle + dial.spin), size, glow]));
+        gl.uniform2f(trace.at("uYears"), years[0].angle, years[1].angle - years[0].angle);
       }
       gl.uniform2f(trace.at("uHover"), hover === null ? -1 : hover % 7, hover === null ? -1 : Math.floor(hover / 7));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
