@@ -4,7 +4,7 @@ import styles from "./Hero.module.css";
 
 const LINKS = [
   { label: "GitHub", href: "#github" },
-  { label: "LinkedIn", href: "https://linkedin.com" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/me-shivamo/" },
   { label: "Contact", href: "mailto:shivambhawsar.next@gmail.com" },
 ];
 
