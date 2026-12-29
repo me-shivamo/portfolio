@@ -15,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="dark" style={{ height: "100%" }} suppressHydrationWarning>
+    <html lang="en" data-theme="dark" data-scroll-behavior="smooth" style={{ height: "100%" }} suppressHydrationWarning>
       <head>
         {/* Apply the saved theme before the first paint. */}
         <script

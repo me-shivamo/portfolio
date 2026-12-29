@@ -17,7 +17,7 @@ const GLOW: Record<Theme, number> = { dark: 0.3, light: 0.4 };
 const WATER = " .-~=";
 const GLYPHS = CHARS + WATER + "|";
 const MAX_BEACONS = 40;
-const MAX_YEARS = 24;
+const MAX_SIGNS = 40;
 
 const VERTEX = `#version 300 es
 void main() {
@@ -29,11 +29,11 @@ precision highp float;
 precision highp sampler2D;
 uniform vec2 uGrid, uTan, uScale, uHover;
 uniform vec3 uPosition, uForward, uRight, uUp;
-uniform float uMorph, uDissolve, uTime, uReveal, uWeeks, uMaxHeight, uDayRows;
-uniform sampler2D uHeights, uDays, uYears;
+uniform float uMorph, uGrow, uTime, uWeeks, uMaxHeight, uDayRows;
+uniform sampler2D uHeights, uDays, uSignTexts;
 uniform vec4 uBeacons[${MAX_BEACONS}]; // lane, week, height
-uniform float uYearWeeks[${MAX_YEARS}];
-uniform int uBeaconCount, uYearCount;
+uniform vec3 uSigns[${MAX_SIGNS}]; // lane, week, lanes
+uniform int uBeaconCount, uSignCount;
 out vec4 cell;
 
 const float FAR = 105.0;
@@ -48,15 +48,16 @@ vec2 toDays(vec2 xz) { return vec2(3.5 - xz.x / uScale.x, xz.y / uScale.y); }
 
 float ground(vec2 xz) {
   vec2 day = toDays(xz);
-  return texture(uHeights, (day + 1.0) / vec2(9.0, uWeeks + 2.0)).r * (1.0 - uMorph);
+  return texture(uHeights, (day + 1.0) / vec2(9.0, uWeeks + 2.0)).r * (1.0 - uMorph) * uGrow;
 }
 
-float yearLabel(vec2 day) {
-  float wide = 5.0, tall = wide * uScale.x / uScale.y * 0.8;
-  for (int i = 0; i < uYearCount; i++) {
-    vec2 uv = vec2((day.x - 1.0) / wide, 1.0 - (day.y - uYearWeeks[i] - 1.0) / tall);
+float signAt(vec2 day) {
+  for (int i = 0; i < uSignCount; i++) {
+    vec3 sign_ = uSigns[i];
+    float tall = sign_.z * uScale.x / uScale.y * 0.8;
+    vec2 uv = vec2((day.x - sign_.x) / sign_.z, 1.0 - (day.y - sign_.y) / tall);
     if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0)
-      return textureLod(uYears, vec2(uv.x, (float(i) + uv.y) / float(uYearCount)), 0.0).r;
+      return textureLod(uSignTexts, vec2(uv.x, (float(i) + uv.y) / float(uSignCount)), 0.0).r;
   }
   return 0.0;
 }
@@ -117,10 +118,10 @@ void main() {
     float swell = sin(q.x * 0.9 + uTime * 0.7 + sin(q.y * 0.7 + uTime * 0.3) * 1.4)
                 * sin(q.y * 1.3 - uTime * 0.9 + sin(q.x * 0.5) * 1.1);
     value = (0.1 + 0.32 * smoothstep(0.35, 1.0, swell)) * exp(-max(0.0, t - 4.0) * 0.035);
-    float label = yearLabel(day) * smoothstep(0.5, 0.0, uMorph);
+    float label = signAt(day) * smoothstep(0.5, 0.0, uMorph);
     value = mix(value, 0.78 + 0.2 * swell, label * exp(-t * 0.014));
     if (label > 0.4) water = false;
-    value *= 1.0 - uMorph;
+    value *= (1.0 - uMorph) * smoothstep(0.0, 0.5, uGrow);
   }
 
   // Lean over the edge of the flat graph as the land sinks into it.
@@ -154,7 +155,7 @@ void main() {
     float along = dot(toBeam, d.xz) / dot(d.xz, d.xz);
     if (along < 1.0 || along > tHit || along > FAR) continue;
     vec3 near = o + d * along;
-    float top = beacon.z * (1.0 - uMorph);
+    float top = beacon.z * (1.0 - uMorph) * uGrow;
     if (near.y < 0.0 || near.y > top) continue;
     float cellWidth = 2.0 * uTan.x / uGrid.x * along;
     if (distance(near.xz, at) > max(0.035, cellWidth * 0.62)) continue;
@@ -168,15 +169,11 @@ void main() {
   if (hovered && value > 0.0) { kind = 1.0; value = max(value, 0.45) + 0.12; }
 
   value = clamp(value, 0.0, 1.0);
-  // The first drawing sweeps in from the left, like the portrait.
-  float age = uReveal - ndc.x * 0.5 - 0.5;
-  if (age < 0.0) value = 0.0;
-  if (hash(id + tick) < uDissolve * 1.15) value = 0.0;
-
   float glyph = floor(value * ${CHARS.length - 1}.0);
   if (water) glyph = ${CHARS.length}.0 + floor(min(0.99, value * 2.6) * ${WATER.length}.0);
   if (beam) glyph = ${GLYPHS.length - 1}.0;
-  if (value > 0.04 && ((age < 0.16 && age >= 0.0) || uDissolve > 0.0 || (!water && hash(id * 1.7 + tick) < 0.0015)))
+  // A few characters flicker, and many more while the land is still rising.
+  if (value > 0.04 && !water && hash(id * 1.7 + tick) < 0.0015 + 0.25 * (1.0 - uGrow))
     glyph = floor(hash(id + tick * 3.1) * ${CHARS.length}.0);
   cell = vec4(value, kind, glyph / 255.0, 1.0);
 }`;
@@ -247,24 +244,23 @@ function drawAtlas(cellW: number, cellH: number) {
   return atlas;
 }
 
-function drawYears(years: number[]) {
+function drawSigns(texts: string[]) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = 224 * years.length;
+  canvas.height = 224 * texts.length;
   const ctx = canvas.getContext("2d")!;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.font = "700 212px 'JetBrains Mono', monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#fff";
-  years.forEach((year, i) => ctx.fillText(String(year), 256, 224 * i + 120, 500));
+  texts.forEach((text, i) => ctx.fillText(text, 256, 224 * i + 120, 500));
   return canvas;
 }
 
 export interface Frame {
   camera: Camera;
   time: number;
-  reveal: number;
   hover: number | null;
 }
 
@@ -295,13 +291,15 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.FLOAT, data);
 
   const days = new Float32Array(world.weeks * 7).fill(-1);
-  world.counts.forEach((count, i) => { days[i] = (count / world.maxCount) ** 0.45; });
+  world.counts.forEach((count, i) => {
+    if (i >= world.blank) days[i] = (count / world.maxCount) ** 0.45;
+  });
   texture(1, gl.NEAREST);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 7, world.weeks, 0, gl.RED, gl.FLOAT, days);
 
-  const years = world.years.slice(-MAX_YEARS);
+  const signs = world.signs.slice(-MAX_SIGNS);
   texture(2, gl.LINEAR);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawYears(years.map(y => y.year)));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawSigns(signs.map(sign => sign.text)));
 
   const atlasTexture = texture(3, gl.NEAREST);
   const cells = texture(4, gl.NEAREST);
@@ -310,13 +308,13 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
   gl.useProgram(trace.program);
   gl.uniform1i(trace.at("uHeights"), 0);
   gl.uniform1i(trace.at("uDays"), 1);
-  gl.uniform1i(trace.at("uYears"), 2);
+  gl.uniform1i(trace.at("uSignTexts"), 2);
   gl.uniform1f(trace.at("uWeeks"), world.weeks);
   gl.uniform1f(trace.at("uMaxHeight"), max);
   gl.uniform1i(trace.at("uBeaconCount"), beacons.length);
   if (beacons.length) gl.uniform4fv(trace.at("uBeacons"), beacons.flatMap(b => [b.lane, b.week, b.height, 0]));
-  gl.uniform1i(trace.at("uYearCount"), years.length);
-  gl.uniform1fv(trace.at("uYearWeeks"), years.map(y => y.week));
+  gl.uniform1i(trace.at("uSignCount"), signs.length);
+  gl.uniform3fv(trace.at("uSigns"), signs.flatMap(sign => [sign.lane, sign.week, sign.lanes]));
 
   gl.useProgram(stamp.program);
   gl.uniform1i(stamp.at("uAtlas"), 3);
@@ -353,7 +351,7 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
       return { cols, rows, width: canvas.width / dpr, height: canvas.height / dpr };
     },
 
-    draw({ camera, time, reveal, hover }: Frame) {
+    draw({ camera, time, hover }: Frame) {
       gl.bindVertexArray(vao);
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       gl.viewport(0, 0, cols, rows);
@@ -366,10 +364,9 @@ export function createRenderer(canvas: HTMLCanvasElement, world: World, theme: T
       gl.uniform3f(trace.at("uRight"), ...camera.right);
       gl.uniform3f(trace.at("uUp"), ...camera.up);
       gl.uniform1f(trace.at("uMorph"), camera.morph);
-      gl.uniform1f(trace.at("uDissolve"), camera.dissolve);
+      gl.uniform1f(trace.at("uGrow"), camera.grow);
       gl.uniform1f(trace.at("uDayRows"), rows / (2 * camera.tan[1] * camera.position[1]));
       gl.uniform1f(trace.at("uTime"), time);
-      gl.uniform1f(trace.at("uReveal"), reveal);
       gl.uniform2f(trace.at("uHover"), hover === null ? -1 : hover % 7, hover === null ? -1 : Math.floor(hover / 7));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 

@@ -1,5 +1,26 @@
+/* One screen for the stage, 1.2 for the hero to melt, the rest to fly. */
 .section {
-  height: 1000svh;
+  position: relative;
+  height: 860svh;
+}
+
+.anchor {
+  position: absolute;
+  top: 120svh;
+}
+
+/* Pinned on top of the stage; the script hides it when it has melted. */
+.hero {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 100svh;
+  margin-bottom: -100svh;
+  pointer-events: none;
+}
+
+.hero a {
+  pointer-events: auto;
 }
 
 .stage {
@@ -18,8 +39,10 @@
   max-width: none;
 }
 
-/* Everything the script fades in starts hidden, except for the intro. */
+/* Everything the script fades in starts hidden. */
 .labels > *,
+.intro,
+.jumps,
 .outro,
 .readout,
 .tip {
@@ -80,7 +103,7 @@
   top: clamp(88px, 13svh, 140px);
 }
 
-.intro h1,
+.intro h2,
 .outro h2 {
   max-width: 15em;
   font-weight: 300;
@@ -236,6 +259,15 @@
     height: auto;
   }
 
+  .hero {
+    position: relative;
+    margin-bottom: 0;
+  }
+
+  .anchor {
+    top: 100svh;
+  }
+
   .stage {
     position: relative;
     min-height: 720px;
@@ -273,6 +305,15 @@
 /* The same without WebGL, but with nothing to draw. */
 .section[data-flat] {
   height: auto;
+}
+
+.section[data-flat] .hero {
+  position: relative;
+  margin-bottom: 0;
+}
+
+.section[data-flat] .anchor {
+  top: 100svh;
 }
 
 .section[data-flat] .stage {

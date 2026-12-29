@@ -1,19 +1,16 @@
 import Link from "next/link";
 import AsciiPortrait from "./AsciiPortrait";
-import ThemeToggle from "./ThemeToggle";
 import styles from "./Hero.module.css";
 
 const LINKS = [
-  { label: "GitHub", href: "/github" },
+  { label: "GitHub", href: "#github" },
   { label: "LinkedIn", href: "https://linkedin.com" },
   { label: "Contact", href: "mailto:shivambhawsar.next@gmail.com" },
 ];
 
 export default function Hero() {
   return (
-    <main className={styles.hero}>
-      <ThemeToggle />
-
+    <div className={styles.hero}>
       <div className={styles.text}>
         <h1>
           <span className={styles.greeting}>Hi, I’m</span>
@@ -37,6 +34,6 @@ export default function Hero() {
         imageSrc="/me-cutout.webp"
         alt="Portrait of Shivam drawn in ASCII characters"
       />
-    </main>
+    </div>
   );
 }

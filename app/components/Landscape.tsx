@@ -2,18 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRenderer, type Renderer } from "../lib/asciiRenderer";
-import { DAY_MS, GITHUB_PROFILE, type GitHubData } from "../lib/github";
+import { DAY_MS, GITHUB_PROFILE, SINCE, type GitHubData } from "../lib/github";
 import {
   MAP_WEEKS, beaconTop, buildWorld, cameraAt, pick, project, scrollToWeek,
-  type Camera, type World,
+  type Camera,
 } from "../lib/landscape";
+import { heroExit } from "../lib/heroExit";
 import { useTheme } from "../lib/useTheme";
 import styles from "./Landscape.module.css";
 
 /** Sent with a repository name to fly to its beacon. */
 export const FLY_EVENT = "landscape:fly";
 
-const REVEAL_SECONDS = 1.6;
+/** Screens of scrolling in which the hero gives way. Also in the CSS file. */
+const HERO_SCREENS = 1.2;
 
 // Characters grow, so that there are fewer to trace, while frames are slow.
 const SLOW_FRAME = 0.034; // seconds
@@ -26,18 +28,11 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "num
 const contributions = (count: number) =>
   `${count ? count.toLocaleString("en-US") : "No"} ${count === 1 ? "contribution" : "contributions"}`;
 
-function monthTotals({ start, counts }: World) {
-  const totals = new Map<string, number>();
-  counts.forEach((count, i) => {
-    const month = monthFormat.format(start + i * DAY_MS);
-    totals.set(month, (totals.get(month) ?? 0) + count);
-  });
-  return totals;
-}
-
 function setText(element: HTMLElement, text: string) {
   if (element.textContent !== text) element.textContent = text;
 }
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /** Fade an element, and take it out of reach while it cannot be seen. */
 function setShown(element: HTMLElement, opacity: number) {
@@ -45,13 +40,20 @@ function setShown(element: HTMLElement, opacity: number) {
   element.style.visibility = opacity < 0.02 ? "hidden" : "visible";
 }
 
-export default function Landscape({ data }: { data: GitHubData }) {
+interface LandscapeProps {
+  data: GitHubData;
+  /** The opening screen, which melts into the landscape. */
+  children: React.ReactNode;
+}
+
+export default function Landscape({ data, children }: LandscapeProps) {
   const world = useMemo(() => buildWorld(data), [data]);
   const theme = useTheme();
   const [supported, setSupported] = useState(true);
   const [generation, setGeneration] = useState(0); // goes up when a lost GPU context returns
 
   const sectionRef = useRef<HTMLElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const introRef = useRef<HTMLDivElement>(null);
@@ -62,20 +64,19 @@ export default function Landscape({ data }: { data: GitHubData }) {
   const tipRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const jumpsRef = useRef<HTMLElement>(null);
-  const revealed = useRef(false);
 
-  const firstYear = world.years[0].year;
+  const firstMonth = monthFormat.format(Date.parse(SINCE));
   const lastYear = world.counts.slice((world.weeks - MAP_WEEKS) * 7).reduce((a, b) => a + b, 0);
 
   useEffect(() => {
     const section = sectionRef.current!;
+    const hero = heroRef.current!;
     const stage = stageRef.current!;
     const canvas = canvasRef.current!;
     const tip = tipRef.current!;
     const labels = [...labelsRef.current!.children] as HTMLElement[];
     const jumps = [...jumpsRef.current!.querySelectorAll("button")];
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const totals = monthTotals(world);
     const reposByDay = new Map<number, string[]>();
     for (const { repo, week, lane } of world.beacons) {
       const day = week * 7 + lane;
@@ -88,23 +89,22 @@ export default function Landscape({ data }: { data: GitHubData }) {
     let cols = 1, rows = 1, width = 1, height = 1;
     let labelSizes: [number, number][] = [];
     let introBottom = 0;
-    let shownYear = -1;
+    let shownJump = -1;
+    let grown = 1; // as of the last frame
     let pointer: { x: number; y: number } | null = null; // CSS pixels in the stage
     let mouse = false;
     const steer: [number, number] = [0, 0];
     let target: string | null = null; // the repository we were asked to fly to
 
-    const scrollTarget = () => {
-      if (still) return 1;
-      const rect = section.getBoundingClientRect();
-      return Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height - stage.clientHeight)));
-    };
-    let scroll = scrollTarget();
+    // How many screens the visitor has scrolled into the section, and how many
+    // of them there are. First the hero melts, then the flight begins.
+    const scrolled = () => -section.getBoundingClientRect().top / stage.clientHeight;
+    const flightScreens = () => section.offsetHeight / stage.clientHeight - 1 - HERO_SCREENS;
+    let screens = scrolled();
     const begin = performance.now();
     let last = begin;
 
-    const placeLabels = (camera: Camera) => {
-      const ceiling = scroll < 0.05 ? introBottom : 72;
+    const placeLabels = (camera: Camera, ceiling: number) => {
       const placed: [number, number, number, number][] = [];
       const seen = world.beacons
         .map((beacon, i) => ({ i, at: project(camera, beaconTop(beacon, camera)) }))
@@ -115,7 +115,7 @@ export default function Landscape({ data }: { data: GitHubData }) {
       for (const { i, at } of seen) {
         const label = labels[i];
         let opacity = 0;
-        if (at && at.depth > 5 && at.depth < 80 && camera.morph < 0.3 && camera.dissolve === 0) {
+        if (at && at.depth > 5 && at.depth < 80 && camera.morph < 0.3 && camera.grow > 0.9) {
           const [w, h] = labelSizes[i];
           const x = ((at.x + 1) / 2) * width - w / 2;
           // Where a beam leaves the top of the screen, its label stays at the edge.
@@ -125,7 +125,7 @@ export default function Landscape({ data }: { data: GitHubData }) {
           // Keep clear of the header, the readout and the edges.
           if (free && x > 8 && x + w < stage.clientWidth - 8 && y < height * 0.8) {
             placed.push([x, y, w, h]);
-            opacity = Math.min(1, (at.depth - 5) / 3, (80 - at.depth) / 20);
+            opacity = Math.min(1, (at.depth - 5) / 3, (80 - at.depth) / 20, camera.grow * 10 - 9);
             label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
           }
         }
@@ -171,12 +171,19 @@ export default function Landscape({ data }: { data: GitHubData }) {
 
     const render = (now: number) => {
       if (!renderer) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const dt = Math.min(0.5, (now - last) / 1000);
       last = now;
       const time = still ? 0 : (now - begin) / 1000;
-      const goal = scrollTarget();
-      scroll = still ? goal : scroll + (goal - scroll) * (1 - Math.exp(-dt * 6));
-      if (Math.abs(goal - scroll) < 1e-5) scroll = goal;
+      const goal = scrolled();
+      screens += (goal - screens) * (1 - Math.exp(-dt * 6));
+      if (Math.abs(goal - screens) < 1e-3) screens = goal;
+      const melt = still ? 0 : clamp01(screens / HERO_SCREENS);
+      const scroll = still ? 1 : clamp01((screens - HERO_SCREENS) / flightScreens());
+      if (heroExit.progress !== melt) {
+        heroExit.progress = melt;
+        hero.style.setProperty("--melt", melt.toFixed(3));
+        hero.style.visibility = melt === 1 ? "hidden" : "visible";
+      }
 
       const aim = pointer && mouse && !still
         ? [(pointer.x / width) * 2 - 1, (pointer.y / height) * 2 - 1]
@@ -185,50 +192,51 @@ export default function Landscape({ data }: { data: GitHubData }) {
       steer[0] += (aim[0] - steer[0]) * ease;
       steer[1] += (aim[1] - steer[1]) * ease;
 
-      const aimCamera = () => cameraAt(world, { scroll, steer, time, cols, rows, cellAspect: 0.5 });
+      // The land rises while the portrait is coming down.
+      const grow = still ? 1 : clamp01((melt - 0.3) / 0.7) ** 1.5;
+      const aimCamera = () => cameraAt(world, { scroll, grow, steer, time, cols, rows, cellAspect: 0.5 });
       let camera = aimCamera();
       if (flat !== (camera.morph === 1)) {
         flat = !flat;
         resize();
         camera = aimCamera();
       }
-      const hover = pointer && camera.dissolve === 0
+      const hover = pointer && grow === 1
         ? pick(world, camera, (pointer.x / width) * 2 - 1, 1 - (pointer.y / height) * 2)
         : null;
-      const reveal = still || revealed.current ? 9 : (time / REVEAL_SECONDS) * 1.2;
-      if (reveal > 1.2) revealed.current = true;
-      renderer.draw({ camera, time, reveal, hover });
+      if (grow > 0 || grown > 0) renderer.draw({ camera, time, hover });
+      grown = grow;
 
-      placeLabels(camera);
+      placeLabels(camera, scroll < 0.04 ? introBottom : 72); // below the text or the header
       showTip(hover);
-      const flying = scroll > 0.06 && scroll < 0.86;
-      setShown(introRef.current!, still ? 1 : 1 - Math.min(1, scroll / 0.03));
-      setShown(outroRef.current!, still ? 1 : Math.min(1, Math.max(0, (scroll - 0.93) / 0.03)));
+      const flying = scroll > 0.11 && scroll < 0.86;
+      setShown(introRef.current!, still ? 1 : Math.min(clamp01((melt - 0.7) / 0.25), 1 - clamp01((scroll - 0.012) / 0.025)));
+      setShown(outroRef.current!, still ? 1 : clamp01((scroll - 0.93) / 0.03));
       setShown(readoutRef.current!, flying ? 1 : 0);
+      setShown(jumpsRef.current!, grow);
+      const current = flying
+        ? world.months.findLastIndex(m => m.week <= Math.max(0, camera.week))
+        : scroll > 0.5 ? world.months.length : -1;
       if (flying) {
-        const day = Math.min(world.counts.length - 1, Math.max(0, Math.floor(camera.week) * 7));
-        const month = monthFormat.format(world.start + day * DAY_MS);
-        setText(monthRef.current!, month);
-        setText(countRef.current!, contributions(totals.get(month) ?? 0));
+        const { start, total } = world.months[current];
+        setText(monthRef.current!, monthFormat.format(start));
+        setText(countRef.current!, contributions(total));
       }
-      const year = scroll > 0.9
-        ? world.years.length
-        : scroll < 0.05 ? -1 : world.years.findLastIndex(y => y.week <= Math.max(0, camera.week));
-      if (year !== shownYear && year >= 0) {
-        // Keep the current year in view where the row is wider than the screen.
-        const { offsetLeft, offsetWidth } = jumps[year];
+      if (current !== shownJump && current >= 0) {
+        // Keep the current month in view where the row is wider than the screen.
+        const { offsetLeft, offsetWidth } = jumps[current];
         jumpsRef.current!.scrollLeft = offsetLeft + offsetWidth / 2 - stage.clientWidth / 2;
       }
-      shownYear = year;
+      shownJump = current;
       jumps.forEach((jump, i) => {
-        if (i === year) jump.setAttribute("aria-current", "true");
+        if (i === current) jump.setAttribute("aria-current", "true");
         else jump.removeAttribute("aria-current");
       });
     };
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      judgeSpeed((now - last) / 1000);
+      if (screens > HERO_SCREENS) judgeSpeed((now - last) / 1000); // the portrait is drawing before that
       render(now);
     };
     const redraw = () => { if (still) render(performance.now()); };
@@ -310,12 +318,14 @@ export default function Landscape({ data }: { data: GitHubData }) {
 
   return (
     <section ref={sectionRef} className={styles.section} data-flat={!supported || undefined}>
+      <span id="github" className={styles.anchor} />
+      <div ref={heroRef} className={styles.hero}>{children}</div>
       <div ref={stageRef} className={styles.stage}>
         <canvas
           ref={canvasRef}
           className={styles.canvas}
           role="img"
-          aria-label={`A landscape of characters in which every day since ${firstYear} rises with its number of contributions.`}
+          aria-label={`A landscape of characters in which every day since ${firstMonth} rises with its number of contributions.`}
         />
 
         <div ref={labelsRef} className={styles.labels}>
@@ -335,13 +345,13 @@ export default function Landscape({ data }: { data: GitHubData }) {
         </div>
 
         <div ref={introRef} className={styles.intro}>
-          <h1>My GitHub history, as a landscape</h1>
+          <h2>My GitHub history, as a landscape</h2>
           <p>
             {supported
               ? "Every day is a patch of ground. Days without contributions stay under water, busy ones rise into mountains. Each pink beacon is a repository."
               : "This browser can’t draw the landscape, because WebGL is switched off or missing. All the repositories are listed below."}
           </p>
-          <p className={styles.hint}>Scroll to fly over it, starting in {firstYear}.</p>
+          <p className={styles.hint}>Scroll to fly over it, starting in {firstMonth}.</p>
         </div>
 
         <div ref={outroRef} className={styles.outro}>
@@ -358,9 +368,9 @@ export default function Landscape({ data }: { data: GitHubData }) {
         </div>
 
         <nav ref={jumpsRef} className={styles.jumps} aria-label="Jump to a part of the landscape">
-          {world.years.map(({ year, week, total }) => (
-            <button key={year} type="button" title={contributions(total)} onClick={() => jumpTo(scrollToWeek(world, week))}>
-              {year}
+          {world.months.map(({ label, week, total }) => (
+            <button key={label + week} type="button" title={contributions(total)} onClick={() => jumpTo(scrollToWeek(world, week))}>
+              {label}
             </button>
           ))}
           <button type="button" onClick={() => jumpTo(1)}>From above</button>
@@ -376,9 +386,10 @@ export default function Landscape({ data }: { data: GitHubData }) {
 }
 
 function flyTo(section: HTMLElement, stage: HTMLElement, scroll: number) {
-  const top = section.getBoundingClientRect().top + window.scrollY;
+  const heroLength = stage.clientHeight * HERO_SCREENS;
+  const top = section.getBoundingClientRect().top + window.scrollY + heroLength;
   window.scrollTo({
-    top: top + scroll * (section.offsetHeight - stage.clientHeight),
+    top: top + scroll * (section.offsetHeight - stage.clientHeight - heroLength),
     behavior: "smooth",
   });
 }
