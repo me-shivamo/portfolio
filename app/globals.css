@@ -11,6 +11,7 @@
   --page: #080a14;
   --glow: #0b1a33;
   --text: #fff3dc;
+  --accent: #ff6fa3;
 }
 
 [data-theme="light"] {
@@ -18,10 +19,15 @@
   --page: #fbf2e0;
   --glow: #fffaf0;
   --text: #141b2e;
+  --accent: #b8185a;
 }
 
 html, body {
   height: 100%;
+}
+
+/* Only on html: on both, the body would scroll instead of the window. */
+html {
   overflow-x: hidden;
 }
 
