@@ -1,0 +1,82 @@
+import type { Repo } from "../lib/github";
+import FlyButton from "./FlyButton";
+import styles from "./RepoIndex.module.css";
+
+const TRACK_LENGTH = 56; // characters
+
+const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+
+function lifespan({ created, pushed }: Repo) {
+  const from = monthFormat.format(Date.parse(created));
+  const to = monthFormat.format(Date.parse(pushed));
+  if (from === to) return from;
+  const sameYear = created.slice(0, 4) === pushed.slice(0, 4);
+  return `${sameYear ? from.slice(0, -5) : from} – ${to}`;
+}
+
+export default function RepoIndex({ repos }: { repos: Repo[] }) {
+  const own = repos.filter(repo => !repo.fork);
+  const forks = repos.filter(repo => repo.fork);
+
+  // One time axis for all rows, in whole years.
+  const years = own.flatMap(repo => [repo.created, repo.pushed]).map(day => Number(day.slice(0, 4)));
+  const firstYear = Math.min(...years);
+  const lastYear = Math.max(...years);
+  const axis = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
+  const position = (day: string) => {
+    const from = Date.UTC(firstYear, 0), to = Date.UTC(lastYear + 1, 0);
+    return Math.floor(((Date.parse(day) - from) / (to - from)) * TRACK_LENGTH);
+  };
+
+  return (
+    <section id="repositories" className={styles.section}>
+      <h2>Repositories</h2>
+      <div className={styles.axis} aria-hidden="true">
+        <div>{axis.map(year => <span key={year}>{year}</span>)}</div>
+      </div>
+      <ul className={styles.list}>
+        {own.map(repo => {
+          const from = position(repo.created);
+          const length = Math.max(1, position(repo.pushed) - from + 1);
+          return (
+            <li key={repo.name}>
+              <div className={styles.about}>
+                <h3>
+                  {repo.url
+                    ? <a href={repo.url} target="_blank" rel="noopener noreferrer">{repo.name}</a>
+                    : repo.name}
+                </h3>
+                {repo.description && <p>{repo.description}</p>}
+              </div>
+              <div className={styles.life}>
+                <div className={styles.track} aria-hidden="true">
+                  {"·".repeat(from)}
+                  <b>{"#".repeat(length)}</b>
+                  {"·".repeat(Math.max(0, TRACK_LENGTH - from - length))}
+                </div>
+                <p className={styles.facts}>
+                  <span>{lifespan(repo)}</span>
+                  {repo.language && <span>{repo.language}</span>}
+                  {!repo.url && <span>Private</span>}
+                  {repo.stars > 0 && <span>{repo.stars} {repo.stars === 1 ? "star" : "stars"}</span>}
+                  <FlyButton repo={repo.name} />
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {forks.length > 0 && (
+        <p className={styles.forks}>
+          Forks of other people’s work:{" "}
+          {forks.map((repo, i) => (
+            <span key={repo.name}>
+              {i > 0 && ", "}
+              <a href={repo.url ?? undefined} target="_blank" rel="noopener noreferrer">{repo.name}</a>
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
+  );
+}
