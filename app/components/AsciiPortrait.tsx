@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { CHARS, PORTRAIT_ASPECT, enhance, toCells } from "../lib/ascii";
+import { useTheme, type Theme } from "../lib/useTheme";
 
-type Theme = "dark" | "light";
 type RGB = [number, number, number];
 
 interface AsciiPortraitProps {
@@ -92,18 +92,9 @@ function buildAtlas(theme: Theme, cellW: number, cellH: number) {
   return atlas;
 }
 
-function subscribeToTheme(onChange: () => void) {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
-  return () => observer.disconnect();
-}
-
-const currentTheme = (): Theme =>
-  document.documentElement.dataset.theme === "light" ? "light" : "dark";
-
 export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const theme = useSyncExternalStore<Theme>(subscribeToTheme, currentTheme, () => "dark");
+  const theme = useTheme();
 
   useEffect(() => {
     const canvas = canvasRef.current!;
