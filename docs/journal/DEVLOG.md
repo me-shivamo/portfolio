@@ -59,3 +59,18 @@ While testing on a machine without a graphics card, we found the landing page id
 *29 December 2026 · Bug*
 
 After moving the GitHub page into the landing page, the development site reloaded itself every couple of seconds. The running dev server still remembered the route we had deleted, crashed when it looked for it, and told the browser to start over. Production was never affected. Stopping the server, clearing `.next/dev` and starting again fixed it, which is now our first step after removing a route.
+
+### The page stopped explaining itself and started talking about the work
+*29 December 2026 · Decision*
+
+Our GitHub section spent its best lines describing how the landscape worked, and visitors learned more about the effect than about the projects. We removed that copy. Flying past a beacon now shows what was built there, in one line, and a click leads to its story. Repositories that belong together became one project, so fifteen of them turned into twelve products a stranger can understand.
+
+### Every project now says why it exists
+*29 December 2026 · Feature*
+
+Each project has a page-wide story: what the product does, the idea behind it, what it is built with, links and pictures. We took the reasons from the projects' own notes instead of writing new ones, and left the reason out where the notes had none. Checking the notes against the code paid off, because one readme still named an AI provider the project had already replaced, and another had event dates that have since moved.
+
+### Real screenshots, without anyone's real data
+*29 December 2026 · Milestone*
+
+Only two of the twelve projects have a public site that works today, so for the others we ran the apps themselves or used pictures they already ship with. The money manager is shown with its sample data, and the video editor with an openly licensed film, because its own sample clip showed a real actor. The pictures arrive as text characters and melt into the screenshot when they scroll into view, the same way the portrait melts into the landscape.
