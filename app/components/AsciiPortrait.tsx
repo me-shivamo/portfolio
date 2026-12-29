@@ -2,7 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { CHARS, PORTRAIT_ASPECT, enhance, toCells } from "../lib/ascii";
+import { heroExit } from "../lib/heroExit";
 import { useTheme, type Theme } from "../lib/useTheme";
+import styles from "./Hero.module.css";
 
 type RGB = [number, number, number];
 
@@ -35,6 +37,7 @@ const SCRAMBLE_MS = 300;
 // A glitch is a short burst; its slices jump to new places every GLITCH_STEP_MS.
 const GLITCH_STEP_MS = 70;
 const FLICK_CHANCE = 0.0015; // per character and frame, outside of bursts too
+const MELT_FLICK_CHANCE = 0.06;
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -60,6 +63,17 @@ function randomSlices(rows: number, cols: number) {
   return slices;
 }
 
+/** When each column starts to fall, 0..1. Neighbours are alike, so it drips. */
+function randomDelays(cols: number) {
+  const delays = new Float32Array(cols);
+  let drift = Math.random();
+  for (let col = 0; col < cols; col++) {
+    drift = Math.min(1, Math.max(0, drift + between(-0.13, 0.13)));
+    delays[col] = Math.min(1, Math.max(0, drift * 0.8 + Math.random() * 0.2));
+  }
+  return delays;
+}
+
 function shadeColor([dark, mid, bright]: [RGB, RGB, RGB], t: number) {
   const [from, to, f] = t < 0.6 ? [dark, mid, t / 0.6] : [mid, bright, (t - 0.6) / 0.4];
   return `rgb(${from.map((c, i) => Math.round(c + (to[i] - c) * f)).join(",")})`;
@@ -70,7 +84,7 @@ function buildAtlas(theme: Theme, cellW: number, cellH: number) {
   const atlas = document.createElement("canvas");
   atlas.width = cellW * CHARS.length;
   atlas.height = cellH * SHADES * 2;
-  const ctx = atlas.getContext("2d")!;
+  const ctx = atlas.getContext("2d", { willReadFrequently: true })!;
   ctx.font = `700 ${cellW / 0.6}px 'JetBrains Mono', monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -98,7 +112,12 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
 
   useEffect(() => {
     const canvas = canvasRef.current!;
-    const ctx = canvas.getContext("2d")!;
+    const screen = canvas.getContext("2d")!;
+    // The whole portrait is kept here; the screen gets its columns, fallen or not.
+    // It stays in normal memory: thousands of tiny copies are quick there, and
+    // only one picture per frame has to go to the graphics card.
+    const sheet = document.createElement("canvas");
+    const ctx = sheet.getContext("2d", { willReadFrequently: true })!;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let cancelled = false;
     let raf = 0;
@@ -119,6 +138,7 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
       let cells: Float32Array = new Float32Array(0);
       let drawn = new Int32Array(0); // what each cell shows now, to skip unchanged ones
       let atlas: HTMLCanvasElement;
+      let delays = new Float32Array(0);
 
       const layout = () => {
         const dpr = window.devicePixelRatio || 1;
@@ -126,8 +146,9 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
         cellH = cellW * 2; // a character is about twice as tall as it is wide
         cols = Math.max(1, Math.floor((canvas.clientWidth * dpr) / cellW));
         rows = Math.max(1, Math.round(cols / PORTRAIT_ASPECT / 2));
-        canvas.width = cols * cellW;
-        canvas.height = rows * cellH;
+        canvas.width = sheet.width = cols * cellW;
+        canvas.height = sheet.height = rows * cellH;
+        delays = randomDelays(cols);
         cells = toCells(picture, cols, rows);
         drawn = new Int32Array(cols * rows).fill(-1);
         atlas = buildAtlas(theme, cellW, cellH);
@@ -154,6 +175,7 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
       const draw = (elapsed: number) => {
         if (!still) updateGlitch(elapsed);
         const t = elapsed / 1000;
+        const flick = heroExit.progress > 0 ? MELT_FLICK_CHANCE : FLICK_CHANCE;
         for (let col = 0; col < cols; col++) {
           const age = elapsed - (col / cols) * REVEAL_MS;
           if (age < 0) break;
@@ -169,7 +191,7 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
               const band = Math.sin((col / cols) * 3 + (row / rows) * 2 - t * 1.1);
               const ripple = Math.sin(col * 0.35 + t * 2.1) * Math.sin(row * 0.45 - t * 1.7);
               value = base * (slice?.dim ?? 1) * (1 + 0.16 * Math.max(0, band) ** 4 + 0.05 * ripple);
-              if (base > 0.03 && (age < SCRAMBLE_MS || Math.random() < FLICK_CHANCE)) char = Math.floor(Math.random() * CHARS.length);
+              if (base > 0.03 && (age < SCRAMBLE_MS || Math.random() < flick)) char = Math.floor(Math.random() * CHARS.length);
             }
             value = Math.min(1, value);
             if (char < 0) char = Math.floor(value * (CHARS.length - 1));
@@ -185,20 +207,45 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
         }
       };
 
+      const show = () => {
+        const { progress } = heroExit;
+        screen.clearRect(0, 0, canvas.width, canvas.height);
+        if (progress === 0) {
+          screen.drawImage(sheet, 0, 0);
+          return;
+        }
+        for (let col = 0; col < cols; col++) {
+          const fallen = Math.max(0, progress * 1.7 - delays[col] * 0.7) ** 2;
+          const drop = Math.round(fallen * rows) * cellH; // by whole characters
+          if (drop < canvas.height) {
+            screen.drawImage(sheet, col * cellW, 0, cellW, canvas.height, col * cellW, drop, cellW, canvas.height);
+          }
+        }
+      };
+
       const begin = performance.now();
       const now = () => (still ? Infinity : performance.now() - begin);
       let last = -Infinity;
+      let shown = -1;
       const tick = (time: number) => {
         raf = requestAnimationFrame(tick);
-        if (time - last < FRAME_MS - 2) return;
-        last = time;
-        draw(now());
+        const { progress } = heroExit;
+        const moved = progress !== shown;
+        if (progress === 1 && !moved) return; // nothing left to see
+        const due = time - last >= FRAME_MS - 2;
+        if (due) {
+          last = time;
+          draw(now());
+        }
+        if (due || moved) show();
+        shown = progress;
       };
 
       // Also fires once right away, which does the first layout.
       observer = new ResizeObserver(() => {
         layout();
         draw(now());
+        show();
       });
       observer.observe(canvas);
       if (!still) raf = requestAnimationFrame(tick);
@@ -218,12 +265,8 @@ export default function AsciiPortrait({ imageSrc, alt }: AsciiPortraitProps) {
       ref={canvasRef}
       role="img"
       aria-label={alt}
-      style={{
-        display: "block",
-        margin: "0 auto",
-        width: `min(100%, calc(88svh * ${PORTRAIT_ASPECT}))`,
-        aspectRatio: PORTRAIT_ASPECT,
-      }}
+      className={styles.portrait}
+      style={{ "--aspect": PORTRAIT_ASPECT } as React.CSSProperties}
     />
   );
 }

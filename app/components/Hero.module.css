@@ -1,19 +1,39 @@
+/* Lies over the landscape. --melt goes from 0 to 1 while it scrolls away. */
 .hero {
   position: relative;
-  flex-shrink: 0; /* stay as tall as the content, so short screens can scroll */
-  min-height: 100svh;
+  height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(16px, 3vw, 56px);
   padding: 24px clamp(24px, 6vw, 112px);
   overflow: hidden;
-  background: radial-gradient(ellipse 60% 80% at 74% 50%, var(--glow) 0%, var(--page) 70%);
   color: var(--text);
 }
 
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 60% 80% at 74% 50%, var(--glow) 0%, var(--page) 70%);
+  opacity: calc(1 - var(--melt, 0) * 1.6);
+}
+
+.portrait {
+  --height: 88svh;
+  display: block;
+  margin: 0 auto;
+  width: min(100%, calc(var(--height) * var(--aspect)));
+  aspect-ratio: var(--aspect);
+  /* Falling columns fade out instead of being cut off. */
+  mask-image: linear-gradient(#000 86%, transparent);
+}
+
 .text {
-  animation: fade-up 0.7s ease both;
+  opacity: calc(1 - var(--melt, 0) * 2.4);
+  transform: translateY(calc(var(--melt, 0) * -14svh));
+  animation: fade-up 0.7s ease backwards;
 }
 
 .text h1 {
@@ -68,11 +88,16 @@
   outline-offset: 4px;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px) and (orientation: portrait) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
-    padding-top: 80px;
+    padding-top: 72px;
+  }
+
+  /* What the text leaves free, so that everything fits on one screen. */
+  .portrait {
+    --height: max(180px, calc(100svh - 440px));
   }
 
   .links {
