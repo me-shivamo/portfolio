@@ -2,7 +2,8 @@
 // lanes wide (Sunday on the left) and one row per week long. Busy days rise as
 // mountains, quiet ones stay under water. Everything here is plain math, shared
 // by the renderer, the labels and the pointer.
-import { DAY_MS, SINCE, type GitHubData, type Repo } from "./github";
+import { DAY_MS, SINCE } from "./github";
+import type { Milestone } from "./projects";
 
 export type Vec3 = [number, number, number];
 
@@ -20,7 +21,7 @@ const FLIGHT_END = 0.84;
 const MAP_START = 0.94;
 
 export interface Beacon {
-  repo: Repo;
+  milestone: Milestone;
   week: number;
   lane: number;
   height: number;
@@ -144,7 +145,7 @@ function blur(values: Float32Array, radius: number) {
   });
 }
 
-export function buildWorld({ start: startDay, counts, repos }: GitHubData): World {
+export function buildWorld(startDay: string, counts: number[], milestones: Milestone[]): World {
   const start = Date.parse(startDay);
   const weeks = Math.ceil(counts.length / 7);
   const totals = new Float32Array(weeks);
@@ -179,12 +180,11 @@ export function buildWorld({ start: startDay, counts, repos }: GitHubData): Worl
     months[months.length - 1].total += counts[i];
   }
 
-  const beacons = repos
-    .filter(repo => !repo.fork)
-    .map(repo => ({ repo, day: (Date.parse(repo.created) - start) / DAY_MS }))
+  const beacons = milestones
+    .map(milestone => ({ milestone, day: (Date.parse(milestone.created) - start) / DAY_MS }))
     .filter(({ day }) => day >= 0 && day < counts.length)
-    .map(({ repo, day }, i) => ({
-      repo,
+    .map(({ milestone, day }, i) => ({
+      milestone,
       week: Math.floor(day / 7),
       lane: day % 7,
       height: 7.5 + (i % 3) * 1.5,

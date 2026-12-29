@@ -1,7 +1,8 @@
 // Live data comes from what GitHub shows to everyone: no token is used, so a
 // private repository can never slip onto the page by itself. The private ones
-// on it are listed by hand in scripts/snapshot-github.mts. The contribution calendar has no public API, so it is
-// read from the same HTML fragment that the GitHub profile page loads.
+// on it are listed by hand in scripts/snapshot-github.mts. The contribution
+// calendar has no public API, so it is read from the same HTML fragment that
+// the GitHub profile page loads.
 
 export const GITHUB_USER = "me-shivamo";
 export const GITHUB_PROFILE = `https://github.com/${GITHUB_USER}`;
@@ -16,12 +17,7 @@ export interface Repo {
   name: string;
   /** Null for private repositories, which visitors cannot open. */
   url: string | null;
-  description: string | null;
-  language: string | null;
-  stars: number;
   fork: boolean;
-  /** Owned by another account, so not the work of one person. */
-  team: boolean;
   created: string; // YYYY-MM-DD
   pushed: string;
 }
@@ -37,11 +33,8 @@ export interface GitHubData {
 
 export interface ApiRepo {
   name: string;
-  owner: { login: string };
   html_url: string;
-  description: string | null;
   language: string | null;
-  stargazers_count: number;
   fork: boolean;
   private: boolean;
   size: number;
@@ -114,11 +107,7 @@ export function toRepo(repo: ApiRepo): Repo {
   return {
     name: repo.name,
     url: repo.private ? null : repo.html_url,
-    description: repo.description?.trim() || null,
-    language: repo.language,
-    stars: repo.stargazers_count,
     fork: repo.fork,
-    team: repo.owner.login !== GITHUB_USER,
     created: repo.created_at.slice(0, 10),
     pushed: repo.pushed_at.slice(0, 10),
   };

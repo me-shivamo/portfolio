@@ -44,7 +44,7 @@
 .intro,
 .jumps,
 .outro,
-.readout,
+.caption,
 .tip {
   visibility: hidden;
 }
@@ -61,34 +61,11 @@
   background: color-mix(in srgb, var(--page) 85%, transparent);
 }
 
-.labels > * > span {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  width: max-content;
-  max-width: 260px;
-  padding: 8px 10px;
-  background: var(--page);
-  color: var(--text);
-  font-size: 16px;
-  line-height: 1.35;
-  white-space: normal;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease-out;
-}
-
 .labels > :hover,
-.labels > :focus-visible,
-.labels > [data-target] {
+.labels > :focus-visible {
   z-index: 1;
   background: var(--accent);
   color: var(--page);
-}
-
-.labels > :hover span,
-.labels > :focus-visible span {
-  opacity: 1;
 }
 
 .intro,
@@ -133,15 +110,16 @@
   text-underline-offset: 5px;
 }
 
-.readout {
+.caption {
   position: absolute;
   left: var(--edge);
   bottom: 76px;
+  max-width: min(34em, 100% - 2 * var(--edge));
   isolation: isolate;
   pointer-events: none;
 }
 
-.readout::before {
+.caption::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -150,15 +128,44 @@
   opacity: 0.88;
 }
 
-.readout span {
-  display: block;
-  font-size: 20px;
+.caption p {
+  font-size: 18px;
 }
 
-.readout span:first-child {
-  font-size: clamp(34px, 4vw, 64px);
+.caption a {
+  display: block;
+  width: fit-content;
+  margin-top: 10px;
+  pointer-events: auto;
+}
+
+.caption strong,
+.caption span {
+  display: block;
+  font-weight: 300;
+}
+
+.caption strong {
+  font-size: clamp(30px, 3.4vw, 54px);
   line-height: 1.1;
   letter-spacing: -0.02em;
+}
+
+/* Several at once have to share the room. */
+.caption a:not(:only-of-type) strong {
+  font-size: clamp(25px, 2.3vw, 36px);
+}
+
+.caption span {
+  max-width: 26em;
+  text-wrap: balance;
+  margin-top: 2px;
+  font-size: clamp(17px, 1.4vw, 21px);
+  line-height: 1.35;
+}
+
+.caption a:hover strong {
+  color: var(--accent);
 }
 
 .jumps {
@@ -273,7 +280,6 @@
     min-height: 720px;
   }
 
-  .hint,
   .jumps {
     display: none;
   }
@@ -295,10 +301,6 @@
     .outro {
       top: 62%;
     }
-  }
-
-  .labels > * > span {
-    transition: none;
   }
 }
 
@@ -327,6 +329,6 @@
   margin-bottom: 48px;
 }
 
-.section[data-flat] :is(.canvas, .labels, .hint, .outro h2, .jumps, .readout, .tip) {
+.section[data-flat] :is(.canvas, .labels, .jumps, .caption, .tip) {
   display: none;
 }

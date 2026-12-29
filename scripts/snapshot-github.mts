@@ -9,13 +9,13 @@ import { GITHUB_USER, getGitHubData, toRepo, type ApiRepo } from "../app/lib/git
 
 // Only these are published. A new private repository stays off the page until
 // it is added here.
-const PRIVATE_REPOS: { repo: string; description?: string }[] = [
-  { repo: `${GITHUB_USER}/finance` },
-  { repo: `${GITHUB_USER}/StudyTracker` },
-  { repo: `${GITHUB_USER}/RAW-Tokenization` },
+const PRIVATE_REPOS = [
+  `${GITHUB_USER}/finance`,
+  `${GITHUB_USER}/StudyTracker`,
+  `${GITHUB_USER}/RAW-Tokenization`,
   // Team projects that other accounts own.
-  { repo: "s-intelligence-ai/Silver-Intelligence", description: "The main web app" },
-  { repo: "Shashank3366999/ekatmya-yatra" },
+  "s-intelligence-ai/Silver-Intelligence",
+  "Shashank3366999/ekatmya-yatra",
 ];
 
 const save = (name: string, data: unknown) =>
@@ -24,11 +24,8 @@ const save = (name: string, data: unknown) =>
 const data = await getGitHubData();
 await save("github-snapshot.json", data);
 
-const repos = PRIVATE_REPOS.map(({ repo, description }) => {
-  const answer = execFileSync("gh", ["api", `repos/${repo}`], { encoding: "utf8" });
-  const details = toRepo(JSON.parse(answer) as ApiRepo);
-  return { ...details, description: description ?? details.description };
-});
+const repos = PRIVATE_REPOS.map(repo =>
+  toRepo(JSON.parse(execFileSync("gh", ["api", `repos/${repo}`], { encoding: "utf8" })) as ApiRepo));
 await save("private-repos.json", repos.filter(repo => !repo.url));
 
 console.log(`Saved ${data.counts.length} days, ${data.repos.length} public and ${repos.length} private repositories.`);

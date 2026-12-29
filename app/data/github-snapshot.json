@@ -458,215 +458,139 @@
   0,
   0,
   7,
-  13
+  20
  ],
  "repos": [
   {
    "name": "cirs",
    "url": "https://github.com/me-shivamo/cirs",
-   "description": "Chinmaya International Foundation - CIRS Project",
-   "language": "JavaScript",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-10-12",
    "pushed": "2026-10-17"
   },
   {
    "name": "veda-script-automation",
    "url": "https://github.com/me-shivamo/veda-script-automation",
-   "description": null,
-   "language": "Python",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-10-12",
    "pushed": "2026-10-20"
   },
   {
    "name": "silicon-browser",
    "url": "https://github.com/me-shivamo/silicon-browser",
-   "description": "Most reliable browser CLI for AI agents",
-   "language": null,
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2026-08-16",
    "pushed": "2026-04-21"
   },
   {
    "name": "thinklater",
    "url": "https://github.com/me-shivamo/thinklater",
-   "description": "Edit audio and video by describing the scene.",
-   "language": "Python",
-   "stars": 3,
    "fork": false,
-   "team": false,
    "created": "2026-08-09",
    "pushed": "2026-12-06"
   },
   {
    "name": "steady-legal",
    "url": "https://github.com/me-shivamo/steady-legal",
-   "description": null,
-   "language": "HTML",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-07-03",
    "pushed": "2026-08-03"
   },
   {
    "name": "portfolio",
    "url": "https://github.com/me-shivamo/portfolio",
-   "description": null,
-   "language": "TypeScript",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-06-23",
    "pushed": "2026-12-29"
   },
   {
    "name": "STEADY",
    "url": "https://github.com/me-shivamo/STEADY",
-   "description": "AI Calorie Tracker Agent & Meal Planner",
-   "language": "PLpgSQL",
-   "stars": 1,
    "fork": false,
-   "team": false,
    "created": "2026-06-12",
    "pushed": "2026-11-17"
   },
   {
    "name": "silicon-ring",
    "url": "https://github.com/me-shivamo/silicon-ring",
-   "description": "Silicon Ring - Bole to app pe tring tring krne ka.",
-   "language": "Python",
-   "stars": 1,
    "fork": false,
-   "team": false,
    "created": "2026-06-10",
    "pushed": "2026-07-04"
   },
   {
    "name": "silicon-stemcell",
    "url": "https://github.com/me-shivamo/silicon-stemcell",
-   "description": null,
-   "language": "Python",
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2026-05-05",
    "pushed": "2026-08-17"
   },
   {
    "name": "glass",
    "url": "https://github.com/me-shivamo/glass",
-   "description": null,
-   "language": "Python",
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2026-05-05",
    "pushed": "2026-05-17"
   },
   {
    "name": "team-of-silicons",
    "url": "https://github.com/me-shivamo/team-of-silicons",
-   "description": "AI employees deployed on your servers. Unlimited silicons, $2,500/mo. By UnlikeFraction.",
-   "language": "HTML",
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2026-04-21",
    "pushed": "2026-05-09"
   },
   {
    "name": "TripleScore-Backend",
    "url": "https://github.com/me-shivamo/TripleScore-Backend",
-   "description": "TripleScore is an AI-powered performance companion web application designed specifically for JEE aspirants.",
-   "language": "Python",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-03-21",
    "pushed": "2026-04-07"
   },
   {
    "name": "TripleScore-DataPipeline",
    "url": "https://github.com/me-shivamo/TripleScore-DataPipeline",
-   "description": null,
-   "language": "Python",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-03-20",
    "pushed": "2026-04-17"
   },
   {
    "name": "TripleScore-Frontend",
    "url": "https://github.com/me-shivamo/TripleScore-Frontend",
-   "description": "TripleScore is an AI-powered performance companion web application designed specifically for JEE aspirants.",
-   "language": "TypeScript",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-03-16",
    "pushed": "2026-03-27"
   },
   {
    "name": "mechvibes",
    "url": "https://github.com/me-shivamo/mechvibes",
-   "description": "Mechvibes",
-   "language": null,
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2026-03-15",
    "pushed": "2026-03-05"
   },
   {
    "name": "openclaw",
    "url": "https://github.com/me-shivamo/openclaw",
-   "description": "Your own personal AI assistant. Any OS. Any Platform. The lobster way. 🦞",
-   "language": null,
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2026-02-05",
    "pushed": "2026-02-05"
   },
   {
    "name": "ScamRakshak",
    "url": "https://github.com/me-shivamo/ScamRakshak",
-   "description": "Agentic Honey-Pot for Scam Detection & Intelligence Extraction",
-   "language": "Python",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2026-02-05",
    "pushed": "2026-02-05"
   },
   {
    "name": "plok.sh",
    "url": "https://github.com/me-shivamo/plok.sh",
-   "description": "No database. No auth. No dashboard. Just .mds in Github.",
-   "language": null,
-   "stars": 0,
    "fork": true,
-   "team": false,
    "created": "2025-11-30",
    "pushed": "2025-11-29"
   },
   {
    "name": "my-map-web",
    "url": "https://github.com/me-shivamo/my-map-web",
-   "description": null,
-   "language": "HTML",
-   "stars": 0,
    "fork": false,
-   "team": false,
    "created": "2025-10-03",
    "pushed": "2025-10-03"
   }

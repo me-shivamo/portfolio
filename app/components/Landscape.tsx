@@ -2,17 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRenderer, type Renderer } from "../lib/asciiRenderer";
-import { DAY_MS, GITHUB_PROFILE, SINCE, type GitHubData } from "../lib/github";
+import { DAY_MS, GITHUB_PROFILE, SINCE } from "../lib/github";
 import {
   MAP_WEEKS, beaconTop, buildWorld, cameraAt, pick, project, scrollToWeek,
-  type Camera,
+  type Beacon, type Camera,
 } from "../lib/landscape";
 import { heroExit } from "../lib/heroExit";
+import type { Milestone } from "../lib/projects";
 import { useTheme } from "../lib/useTheme";
 import styles from "./Landscape.module.css";
-
-/** Sent with a repository name to fly to its beacon. */
-export const FLY_EVENT = "landscape:fly";
 
 /** Screens of scrolling in which the hero gives way. Also in the CSS file. */
 const HERO_SCREENS = 1.2;
@@ -40,14 +38,30 @@ function setShown(element: HTMLElement, opacity: number) {
   element.style.visibility = opacity < 0.02 ? "hidden" : "visible";
 }
 
+/** Projects that began in the same week share one caption. */
+function captionsOf(beacons: Beacon[]) {
+  const captions: { week: number; milestones: Milestone[] }[] = [];
+  for (const { milestone, week } of beacons) {
+    if (!milestone.line) continue;
+    const last = captions.at(-1);
+    if (last?.week === week) last.milestones.push(milestone);
+    else captions.push({ week, milestones: [milestone] });
+  }
+  return captions;
+}
+
 interface LandscapeProps {
-  data: GitHubData;
+  /** The day `counts` starts on, and the contributions on every day since. */
+  start: string;
+  counts: number[];
+  milestones: Milestone[];
   /** The opening screen, which melts into the landscape. */
   children: React.ReactNode;
 }
 
-export default function Landscape({ data, children }: LandscapeProps) {
-  const world = useMemo(() => buildWorld(data), [data]);
+export default function Landscape({ start, counts, milestones, children }: LandscapeProps) {
+  const world = useMemo(() => buildWorld(start, counts, milestones), [start, counts, milestones]);
+  const captions = useMemo(() => captionsOf(world.beacons), [world]);
   const theme = useTheme();
   const [supported, setSupported] = useState(true);
   const [generation, setGeneration] = useState(0); // goes up when a lost GPU context returns
@@ -58,9 +72,7 @@ export default function Landscape({ data, children }: LandscapeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const introRef = useRef<HTMLDivElement>(null);
   const outroRef = useRef<HTMLDivElement>(null);
-  const readoutRef = useRef<HTMLDivElement>(null);
-  const monthRef = useRef<HTMLSpanElement>(null);
-  const countRef = useRef<HTMLSpanElement>(null);
+  const captionsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const jumpsRef = useRef<HTMLElement>(null);
@@ -75,12 +87,13 @@ export default function Landscape({ data, children }: LandscapeProps) {
     const canvas = canvasRef.current!;
     const tip = tipRef.current!;
     const labels = [...labelsRef.current!.children] as HTMLElement[];
+    const captionElements = [...captionsRef.current!.children] as HTMLElement[];
     const jumps = [...jumpsRef.current!.querySelectorAll("button")];
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const reposByDay = new Map<number, string[]>();
-    for (const { repo, week, lane } of world.beacons) {
+    const startedOn = new Map<number, string[]>();
+    for (const { milestone, week, lane } of world.beacons) {
       const day = week * 7 + lane;
-      reposByDay.set(day, [...(reposByDay.get(day) ?? []), repo.name]);
+      startedOn.set(day, [...(startedOn.get(day) ?? []), milestone.name]);
     }
 
     let renderer: Renderer | undefined;
@@ -94,7 +107,6 @@ export default function Landscape({ data, children }: LandscapeProps) {
     let pointer: { x: number; y: number } | null = null; // CSS pixels in the stage
     let mouse = false;
     const steer: [number, number] = [0, 0];
-    let target: string | null = null; // the repository we were asked to fly to
 
     // How many screens the visitor has scrolled into the section, and how many
     // of them there are. First the hero melts, then the flight begins.
@@ -108,10 +120,7 @@ export default function Landscape({ data, children }: LandscapeProps) {
       const placed: [number, number, number, number][] = [];
       const seen = world.beacons
         .map((beacon, i) => ({ i, at: project(camera, beaconTop(beacon, camera)) }))
-        .sort((a, b) => {
-          const wanted = (i: number) => (world.beacons[i].repo.name === target ? 0 : 1);
-          return wanted(a.i) - wanted(b.i) || (a.at?.depth ?? 1e9) - (b.at?.depth ?? 1e9);
-        });
+        .sort((a, b) => (a.at?.depth ?? 1e9) - (b.at?.depth ?? 1e9));
       for (const { i, at } of seen) {
         const label = labels[i];
         let opacity = 0;
@@ -130,7 +139,6 @@ export default function Landscape({ data, children }: LandscapeProps) {
           }
         }
         setShown(label, opacity);
-        label.toggleAttribute("data-target", world.beacons[i].repo.name === target);
       }
     };
 
@@ -139,10 +147,10 @@ export default function Landscape({ data, children }: LandscapeProps) {
         setShown(tip, 0);
         return;
       }
-      const repos = reposByDay.get(day);
+      const started = startedOn.get(day);
       setText(tip.children[0] as HTMLElement, contributions(world.counts[day]));
       setText(tip.children[1] as HTMLElement, dayFormat.format(world.start + day * DAY_MS));
-      setText(tip.children[2] as HTMLElement, repos ? `Started ${repos.join(" and ")}` : "");
+      setText(tip.children[2] as HTMLElement, started ? `Started ${started.join(" and ")}` : "");
       const x = Math.min(pointer.x + 16, stage.clientWidth - tip.offsetWidth - 12);
       const y = Math.max(12, pointer.y - tip.offsetHeight - 14);
       tip.style.transform = `translate(${x}px, ${y}px)`;
@@ -212,16 +220,16 @@ export default function Landscape({ data, children }: LandscapeProps) {
       const flying = scroll > 0.11 && scroll < 0.86;
       setShown(introRef.current!, still ? 1 : Math.min(clamp01((melt - 0.7) / 0.25), 1 - clamp01((scroll - 0.012) / 0.025)));
       setShown(outroRef.current!, still ? 1 : clamp01((scroll - 0.93) / 0.03));
-      setShown(readoutRef.current!, flying ? 1 : 0);
+      // A project's caption stays from just before its beacon to a while after.
+      const at = flying ? captions.findLastIndex(({ week }) => week - 2 <= camera.week) : -1;
+      captionElements.forEach((element, i) =>
+        setShown(element, i === at
+          ? clamp01(camera.week - captions[i].week + 2) * clamp01((captions[i].week + 8 - camera.week) / 2)
+          : 0));
       setShown(jumpsRef.current!, grow);
       const current = flying
         ? world.months.findLastIndex(m => m.week <= Math.max(0, camera.week))
         : scroll > 0.5 ? world.months.length : -1;
-      if (flying) {
-        const { start, total } = world.months[current];
-        setText(monthRef.current!, monthFormat.format(start));
-        setText(countRef.current!, contributions(total));
-      }
       if (current !== shownJump && current >= 0) {
         // Keep the current month in view where the row is wider than the screen.
         const { offsetLeft, offsetWidth } = jumps[current];
@@ -268,12 +276,6 @@ export default function Landscape({ data, children }: LandscapeProps) {
       redraw();
     };
     const onScroll = () => { if (!mouse) pointer = null; };
-    const onFly = (event: Event) => {
-      const beacon = world.beacons.find(b => b.repo.name === (event as CustomEvent<string>).detail);
-      if (!beacon) return;
-      target = beacon.repo.name;
-      flyTo(section, stage, scrollToWeek(world, beacon.week - 3));
-    };
     const onLost = (event: Event) => event.preventDefault();
     const onRestored = () => setGeneration(n => n + 1);
 
@@ -295,7 +297,6 @@ export default function Landscape({ data, children }: LandscapeProps) {
     stage.addEventListener("pointerdown", onPointer);
     stage.addEventListener("pointerleave", onLeave);
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener(FLY_EVENT, onFly);
     canvas.addEventListener("webglcontextlost", onLost);
     canvas.addEventListener("webglcontextrestored", onRestored);
     return () => {
@@ -308,11 +309,10 @@ export default function Landscape({ data, children }: LandscapeProps) {
       stage.removeEventListener("pointerdown", onPointer);
       stage.removeEventListener("pointerleave", onLeave);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener(FLY_EVENT, onFly);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
     };
-  }, [world, theme, generation]);
+  }, [world, captions, theme, generation]);
 
   const jumpTo = (scroll: number) => flyTo(sectionRef.current!, stageRef.current!, scroll);
 
@@ -329,42 +329,40 @@ export default function Landscape({ data, children }: LandscapeProps) {
         />
 
         <div ref={labelsRef} className={styles.labels}>
-          {world.beacons.map(({ repo }) =>
-            repo.url ? (
-              <a key={repo.name} href={repo.url} target="_blank" rel="noopener noreferrer">
-                {repo.name}
-                {repo.description && <span>{repo.description}</span>}
-              </a>
-            ) : (
-              <div key={repo.name}>
-                {repo.name}
-                <span>Private {repo.team ? "team project" : "repository"}{repo.description && `: ${repo.description}`}</span>
-              </div>
-            ),
-          )}
+          {world.beacons.map(({ milestone: { name, href } }) => (
+            <a key={name} href={href} {...(!href.startsWith("#") && { target: "_blank", rel: "noopener noreferrer" })}>
+              {name}
+            </a>
+          ))}
         </div>
 
         <div ref={introRef} className={styles.intro}>
-          <h2>My GitHub history, as a landscape</h2>
+          <h2>{milestones.filter(({ line }) => line).length} projects since {firstMonth}</h2>
           <p>
-            {supported
-              ? "Every day is a patch of ground. Days without contributions stay under water, busy ones rise into mountains. Each pink beacon is a repository."
-              : "This browser can’t draw the landscape, because WebGL is switched off or missing. All the repositories are listed below."}
+            A calorie tracker that reads photos, a video editor you talk to, Sanskrit
+            books turned into data, and an app for a seven-month journey across India.
           </p>
-          <p className={styles.hint}>Scroll to fly over it, starting in {firstMonth}.</p>
         </div>
 
         <div ref={outroRef} className={styles.outro}>
-          <h2>From above, it’s the contribution graph</h2>
+          <h2>{contributions(lastYear)} in the last year</h2>
           <p>
-            {contributions(lastYear)} in the last year, private work included.{" "}
             <a href={GITHUB_PROFILE} target="_blank" rel="noopener noreferrer">See my GitHub profile</a>
           </p>
         </div>
 
-        <div ref={readoutRef} className={styles.readout} aria-hidden="true">
-          <span ref={monthRef} />
-          <span ref={countRef} />
+        <div ref={captionsRef}>
+          {captions.map(({ week, milestones }) => (
+            <div key={week} className={styles.caption}>
+              <p>{monthFormat.format(Date.parse(milestones[0].created))}</p>
+              {milestones.map(({ name, line, href }) => (
+                <a key={name} href={href}>
+                  <strong>{name}</strong>
+                  <span>{line}</span>
+                </a>
+              ))}
+            </div>
+          ))}
         </div>
 
         <nav ref={jumpsRef} className={styles.jumps} aria-label="Jump to a part of the landscape">
@@ -373,8 +371,8 @@ export default function Landscape({ data, children }: LandscapeProps) {
               {label}
             </button>
           ))}
-          <button type="button" onClick={() => jumpTo(1)}>From above</button>
-          <a href="#repositories">Repositories</a>
+          <button type="button" onClick={() => jumpTo(1)}>Overview</button>
+          <a href="#projects">Projects</a>
         </nav>
 
         <div ref={tipRef} className={styles.tip} aria-hidden="true">

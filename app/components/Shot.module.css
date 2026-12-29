@@ -1,0 +1,23 @@
+.frame {
+  position: relative;
+  overflow: hidden;
+  outline: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.frame canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+:global([data-theme="light"]) .dark,
+:global([data-theme="dark"]) .light {
+  display: none;
+}
