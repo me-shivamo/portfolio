@@ -104,3 +104,28 @@ When we wrote the project stories, the tokenization project was the only one wit
 *29 December 2026 · Feature*
 
 Our calorie tracker was represented by a store banner, which says more about marketing than about the app. We replaced it with three screens from its redesign: the day at a glance, a lunch logged by saying it out loud, and the numbers behind the rings. They come straight from the design board at three times the size, so they stay sharp. The caption says that this version is still being built.
+
+### The career became a long exposure of the night sky
+*29 December 2026 · Feature*
+
+After the GitHub landscape we wanted the LinkedIn profile to be just as much a place, and a list of jobs was the obvious thing to avoid. So one more screen of scrolling tilts the camera up from the mountains into the night, as if a camera shutter had been left open. Every role is a trail of light as long as the time spent there, and every post is a star that shines brighter the more people reacted to it. Opening a role turns the whole sky until its trail stands on top.
+
+### We dropped the constellations once we saw the data
+*29 December 2026 · Decision*
+
+The first idea was one constellation per job. Then we read the profile and found that the roles overlap: for 13 months in a row, four of them were running at once. Constellations would have hidden that, and so does a list. Star trails show it by themselves, because time runs around the pole and roles from the same months lie side by side.
+
+### Only what the profile says
+*29 December 2026 · Decision*
+
+LinkedIn has no public way to read a profile, so the roles and posts are a hand-kept file with the date we read them. Two internships have no description there, and the page leaves them without one instead of guessing. The degree has no dates either, so it became the pole star that everything else turns around. Numbers that only the owner can see, like post impressions, stay off the site.
+
+### The land and the sky share one picture
+*29 December 2026 · Feature*
+
+The sky is drawn by the same shader as the mountains, so nothing had to be stitched together and the site still has no 3D library. On a machine without a graphics card it was a third slower than the land at first, because every character worked out the position of every star again. Doing that once per frame made both equally fast.
+
+### A window nobody looked at made the page coarse
+*29 December 2026 · Bug*
+
+Our characters grow when a computer is slow, and in a real browser they had grown to their limit on a good machine. The window was behind another one, where browsers draw only one frame per second, and we took that for a slow computer. Frames that long are now ignored, so a page opened in the background is sharp when you get to it.
