@@ -8,6 +8,8 @@ export interface Picture {
   width: number;
   height: number;
   alt: string;
+  /** What to call it where a project has several. */
+  label?: string;
   note?: string;
 }
 
@@ -27,6 +29,8 @@ export interface Project {
   /** The anchor on the page. */
   slug: string;
   name: string;
+  /** For the row of names at the bottom of the screen. */
+  short?: string;
   /** One line on what it is. */
   line: string;
   what: string;
@@ -59,11 +63,13 @@ export const projects: Project[] = [
       {
         src: { dark: "/projects/silver-writer-dark.webp", light: "/projects/silver-writer-light.webp" },
         ...guide,
+        label: "Writing",
         alt: "The writing workspace of Silver Intelligence: the book’s chapters on the left, a section in the editor, and the settings for drafting it on the right.",
       },
       {
         src: { dark: "/projects/silver-home-dark.webp", light: "/projects/silver-home-light.webp" },
         ...guide,
+        label: "Home",
         alt: "The home page of Silver Intelligence, with today’s plan and a wooden shelf of books to start.",
       },
     ],
@@ -82,11 +88,13 @@ export const projects: Project[] = [
       {
         src: "/projects/yatra-home.webp",
         ...wide,
+        label: "Home page",
         alt: "The home page of the Ekatma Yatra: a statue of Adi Shankaracharya next to the words Journey of Oneness, with photos of the stops below.",
       },
       {
         src: "/projects/yatra-route.webp",
         ...wide,
+        label: "The path",
         alt: "A map of India with the path from Kalady to Kedarnath, a card about Kalady, and eight moments of Adi Shankaracharya’s life.",
       },
     ],
@@ -129,6 +137,7 @@ export const projects: Project[] = [
   {
     slug: "veda-script",
     name: "Veda Script Automation",
+    short: "Veda Script",
     line: "Scanned Sanskrit books, turned into clean data.",
     what: "When a printed book is scanned, the root text, commentary, headings and footnotes all come out mixed together. Say in plain words what you want from it. Three AI agents work out how the book is built and show you the plan first. Once you approve it, you get one row per shloka, as a table, a list or a tree.",
     why: "The AI never writes any of the output. It only decides what each line is, and code copies the original across, character by character. Nothing is translated, summarised or corrected along the way, and every line that was left out is listed.",
@@ -139,12 +148,14 @@ export const projects: Project[] = [
         src: "/projects/veda-output.webp",
         width: 1280,
         height: 880,
+        label: "Result",
         alt: "A finished run: a table with one mantra per row, its number, the root text and the commentary in Devanagari.",
       },
       {
         src: "/projects/veda-plan.webp",
         width: 1280,
         height: 880,
+        label: "Plan",
         alt: "The plan before anything runs: what the AI found in the book, its structure, and a preview of the output file.",
       },
     ],
@@ -234,6 +245,7 @@ Carbon approved merging to main.
   {
     slug: "kiosk",
     name: "CIRS Video Kiosk",
+    short: "CIRS Kiosk",
     line: "A touch screen of films for an exhibition booth.",
     what: "Made for the CIRS booth at the Chinmaya Amrit Mahotsav in Bharat Mandapam. Visitors tap one of 19 topics, its video fills the screen, and the topics come back when it ends. They can also scan a code and watch on their own phone.",
     why: "It has to work on the day, whatever the booth turns out to have. So the same folder runs offline on a tablet, from a USB stick, on any Windows laptop, or as one looping film on a plain TV.",
@@ -251,6 +263,7 @@ Carbon approved merging to main.
   {
     slug: "rwa-tokenization",
     name: "RWA Tokenization",
+    short: "RWA Tokens",
     line: "Shares of real things, bought and sold like tokens.",
     what: "A building or an artwork is registered as one NFT and split into shares. People buy and sell those shares on a marketplace, which holds what is for sale in escrow and pays the issuer a royalty on every trade. It runs on the Hedera test network.",
     tech: ["Solidity", "Foundry", "OpenZeppelin", "Hedera", "React", "TypeScript", "ethers", "IPFS"],
