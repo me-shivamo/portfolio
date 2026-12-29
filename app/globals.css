@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #080a14;
+  --glow: #0b1a33;
+  --text: #fff3dc;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #fbf2e0;
+  --glow: #fffaf0;
+  --text: #141b2e;
+}
+
+html, body {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+}

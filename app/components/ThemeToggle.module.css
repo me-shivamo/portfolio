@@ -1,0 +1,43 @@
+.toggle {
+  position: absolute;
+  top: 20px;
+  right: clamp(14px, calc(6vw - 10px), 102px);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 1px solid currentColor;
+}
+
+.toggle svg {
+  grid-area: 1 / 1;
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+}
+
+/* Show the mode that a click leads to: a sun while dark, a moon while light. */
+:global([data-theme="dark"]) .moon,
+:global([data-theme="light"]) .sun {
+  opacity: 0;
+  transform: rotate(-60deg) scale(0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle svg {
+    transition: none;
+  }
+}
