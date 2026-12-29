@@ -74,3 +74,23 @@ Each project has a page-wide story: what the product does, the idea behind it, w
 *29 December 2026 · Milestone*
 
 Only two of the twelve projects have a public site that works today, so for the others we ran the apps themselves or used pictures they already ship with. The money manager is shown with its sample data, and the video editor with an openly licensed film, because its own sample clip showed a real actor. The pictures arrive as text characters and melt into the screenshot when they scroll into view, the same way the portrait melts into the landscape.
+
+### Twenty screens became one
+*29 December 2026 · Feature*
+
+Our work section had grown to about 20 screens of scrolling on a laptop and 24 on a phone, because visitors flew past every project and then met all of them again in a long list. We kept the landscape and dropped the list. Now you pick a project, the camera flies along the coast to the day it began, and its beacon throws the screenshot into the air like a projector, with the story next to it. The whole site is two screens: the portrait and the work.
+
+### The camera got a mind of its own
+*29 December 2026 · Decision*
+
+The flight used to be tied to the scroll bar, so every extra project made the page longer. We gave each project a camera position instead and move between them with a critically damped spring, which can change its target at any moment without a jolt. Scrolling is left alone, and projects open by click, arrow key, swipe or a direct link. Adding a project no longer adds any length.
+
+### A click that froze the page for a third of a second
+*29 December 2026 · Bug*
+
+Pictures turn into text characters when they leave, and we were drawing those characters at the moment of the click, which blocked the page for 350 milliseconds or more. We now prepare them while the camera is still flying, resize the image off the main thread, draw in slices of five milliseconds and reuse the result when the picture goes. In the production build, two of the three switches we measured no longer block the page at all, and the third never for more than 87 milliseconds.
+
+### Checking twelve projects on twelve screen sizes
+*29 December 2026 · Milestone*
+
+Fitting a whole story on one screen only works if it fits on every screen, so we wrote a check that opens each project at twelve sizes and looks for clipped text, covered pictures and wrapped buttons. It caught notes pushing pictures over buttons and text running out of room on small phones. Large screens show everything at once, laptops switch between the parts of the text, and small phones show the picture or the text. Phones held sideways are the one case where the text still scrolls a little.
