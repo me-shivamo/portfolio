@@ -99,3 +99,8 @@ Fitting a whole story on one screen only works if it fits on every screen, so we
 *29 December 2026 · Decision*
 
 When we wrote the project stories, the tokenization project was the only one without an idea behind it, because its notes never gave one and we did not want to invent it. Now it has one, from the person who built it: put a piece of land on a blockchain and its ownership can be split, so anyone can own a fraction of it. All twelve projects now say why they exist.
+
+### The calorie tracker shows its new face
+*29 December 2026 · Feature*
+
+Our calorie tracker was represented by a store banner, which says more about marketing than about the app. We replaced it with three screens from its redesign: the day at a glance, a lunch logged by saying it out loud, and the numbers behind the rings. They come straight from the design board at three times the size, so they stay sharp. The caption says that this version is still being built.
